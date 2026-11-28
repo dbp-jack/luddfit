@@ -1,1075 +1,144 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ko">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>LuddFit v2 — F45 Light Theme Mockup</title>
-  <style>
-    :root {
-      --f45-red: #E31837;
-      --f45-red-soft: #FFF0F2;
-      --f45-navy: #0F2347;
-      --f45-blue: #1B64F2;
-      --f45-blue-soft: #EEF4FF;
-      --bg: #F3F6FA;
-      --surface: #FFFFFF;
-      --surface-2: #EEF2F7;
-      --text: #0F2347;
-      --muted: #64748B;
-      --border: #E2E8F0;
-      --radius: 18px;
-      --shadow: 0 10px 25px -5px rgba(15, 35, 71, 0.08);
-    }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Segoe UI", Roboto, sans-serif; }
-    body {
-      background: #E2E8F0;
-      color: var(--text);
-      min-height: 100dvh;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 14px 12px 32px;
-    }
-
-    /* 목업 검수용 상단 점프 바 */
-    .mockup-toolbar {
-      width: 100%;
-      max-width: 430px;
-      background: var(--f45-navy);
-      color: #fff;
-      padding: 10px 12px;
-      border-radius: 14px;
-      margin-bottom: 12px;
-      box-shadow: var(--shadow);
-    }
-    .toolbar-title {
-      font-size: 11px;
-      font-weight: 700;
-      color: #94A3B8;
-      margin-bottom: 8px;
-      display: flex;
-      justify-content: space-between;
-    }
-    .jump-btns { display: flex; gap: 6px; overflow-x: auto; }
-    .jump-btn {
-      flex: 1;
-      background: rgba(255,255,255,0.12);
-      color: #fff;
-      border: none;
-      padding: 7px 6px;
-      border-radius: 8px;
-      font-size: 11px;
-      font-weight: 700;
-      cursor: pointer;
-      white-space: nowrap;
-    }
-    .jump-btn.active { background: var(--f45-red); }
-
-    /* 스마트폰 프레임 */
-    .phone-frame {
-      width: 100%;
-      max-width: 430px;
-      min-height: 790px;
-      background: var(--bg);
-      border-radius: 32px;
-      border: 6px solid #FFFFFF;
-      box-shadow: 0 25px 50px -12px rgba(15, 35, 71, 0.22);
-      padding: 18px 16px 22px;
-      display: flex;
-      flex-direction: column;
-      position: relative;
-      overflow: hidden;
-    }
-
-    /* 헤더 */
-    .header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
-    }
-    .brand { display: flex; align-items: center; gap: 6px; }
-    .f45-mark {
-      display: inline-flex;
-      border-radius: 8px;
-      overflow: hidden;
-      font-weight: 900;
-      font-style: italic;
-      box-shadow: 0 3px 8px rgba(227, 24, 55, 0.22);
-    }
-    .mark-left { background: var(--f45-red); color: #fff; padding: 5px 8px 5px 9px; font-size: 15px; }
-    .mark-right { background: var(--f45-navy); color: #fff; padding: 5px 9px 5px 7px; font-size: 15px; }
-    .brand-sub { font-size: 11px; font-weight: 800; color: var(--muted); }
-    .round-pill {
-      background: var(--surface);
-      color: var(--f45-navy);
-      font-size: 11px;
-      font-weight: 800;
-      padding: 5px 11px;
-      border-radius: 999px;
-      border: 1.5px solid var(--border);
-    }
-
-    .screen { display: none; flex-direction: column; flex: 1; gap: 12px; }
-    .screen.active { display: flex; }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px;
-      box-shadow: 0 4px 12px rgba(15, 35, 71, 0.03);
-    }
-
-    .label {
-      font-size: 12px;
-      font-weight: 800;
-      color: var(--f45-navy);
-      margin-bottom: 8px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .label .hint { font-size: 11px; color: var(--muted); font-weight: 600; }
-
-    button {
-      border: none;
-      cursor: pointer;
-      font-weight: 800;
-      border-radius: 12px;
-      transition: transform 0.1s ease;
-    }
-    button:active { transform: scale(0.97); }
-
-    .btn-primary {
-      background: var(--f45-red);
-      color: #fff;
-      padding: 15px;
-      font-size: 16px;
-      width: 100%;
-      box-shadow: 0 8px 18px rgba(227, 24, 55, 0.25);
-    }
-    .btn-navy {
-      background: var(--f45-navy);
-      color: #fff;
-      padding: 14px;
-      font-size: 15px;
-      width: 100%;
-    }
-    .btn-secondary {
-      background: var(--surface-2);
-      color: var(--f45-navy);
-      padding: 11px 14px;
-      font-size: 13px;
-    }
-
-    /* 모드 선택 탭 */
-    .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .mode-btn {
-      background: var(--bg);
-      border: 1.5px solid var(--border);
-      padding: 10px 8px;
-      text-align: left;
-      color: var(--muted);
-    }
-    .mode-btn.selected {
-      background: var(--f45-blue-soft);
-      border-color: var(--f45-blue);
-      color: var(--f45-navy);
-    }
-    .mode-title { font-size: 13px; font-weight: 900; display: block; margin-bottom: 2px; }
-    .mode-desc { font-size: 11px; font-weight: 500; opacity: 0.85; }
-
-    /* 인원수 스테퍼 */
-    .stepper {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      background: var(--bg);
-      padding: 6px 10px;
-      border-radius: 12px;
-      border: 1.5px solid var(--border);
-      margin-bottom: 10px;
-    }
-    .step-btn {
-      width: 34px;
-      height: 34px;
-      background: #fff;
-      color: var(--f45-navy);
-      border: 1px solid var(--border);
-      font-size: 18px;
-      border-radius: 10px;
-    }
-    .step-val { font-size: 15px; font-weight: 900; color: var(--f45-navy); }
-
-    /* 플레이어 닉네임 + 색상 지정 리스트 */
-    .player-rows {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      max-height: 185px;
-      overflow-y: auto;
-      padding-right: 2px;
-    }
-    .player-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      background: var(--bg);
-      padding: 6px 8px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-    }
-    .color-dot-btn {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      border: 2px solid #fff;
-      box-shadow: 0 0 0 1.5px rgba(15,35,71,0.18);
-      flex-shrink: 0;
-    }
-    .player-row input {
-      flex: 1;
-      background: transparent;
-      border: none;
-      font-size: 14px;
-      font-weight: 700;
-      color: var(--f45-navy);
-      outline: none;
-    }
-    .color-name-tag {
-      font-size: 11px;
-      font-weight: 800;
-      padding: 3px 8px;
-      border-radius: 999px;
-      color: #fff;
-      cursor: pointer;
-    }
-
-    /* 시간 옵션 그리드 */
-    .option-grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-    .option-grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-    .opt-btn {
-      background: var(--bg);
-      color: var(--muted);
-      padding: 9px 4px;
-      font-size: 12px;
-      border: 1.5px solid var(--border);
-    }
-    .opt-btn.selected {
-      background: var(--f45-red-soft);
-      color: var(--f45-red);
-      border-color: var(--f45-red);
-    }
-
-    /* 카메라 화면 */
-    .cam-wrapper {
-      position: relative;
-      width: 100%;
-      flex: 1;
-      min-height: 390px;
-      background: #0F172A;
-      border-radius: 22px;
-      overflow: hidden;
-      border: 3px solid #fff;
-      box-shadow: var(--shadow);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    video { width: 100%; height: 100%; object-fit: cover; }
-    .cam-overlay {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      padding: 16px;
-      background: linear-gradient(180deg, rgba(15,35,71,0.55) 0%, transparent 35%, transparent 65%, rgba(15,35,71,0.7) 100%);
-      pointer-events: none;
-    }
-    .cam-top { display: flex; justify-content: space-between; align-items: center; pointer-events: auto; }
-    .rec-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: rgba(255,255,255,0.92);
-      color: var(--f45-navy);
-      padding: 6px 12px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 900;
-    }
-    .rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--f45-red); animation: blink 1s infinite; }
-    @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.25; } }
-
-    .timer-display { text-align: center; margin: auto 0; }
-    .mission-banner {
-      display: inline-block;
-      background: var(--f45-red);
-      color: #fff;
-      font-size: 15px;
-      font-weight: 900;
-      padding: 8px 16px;
-      border-radius: 12px;
-      margin-bottom: 10px;
-      box-shadow: 0 6px 16px rgba(227,24,55,0.45);
-    }
-    .big-time {
-      font-size: 92px;
-      font-weight: 900;
-      color: #fff;
-      line-height: 1;
-      text-shadow: 0 6px 24px rgba(15,35,71,0.8);
-      font-variant-numeric: tabular-nums;
-    }
-    .sim-fallback {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      color: #CBD5E1;
-      text-align: center;
-      padding: 20px;
-      font-size: 12px;
-      background: linear-gradient(160deg, #1E293B 0%, #0F172A 100%);
-    }
-
-    /* 판정 화면 (색상 기반 체크!) */
-    .snapshot-box {
-      width: 100%;
-      height: 195px;
-      border-radius: 16px;
-      overflow: hidden;
-      background: #0F172A;
-      border: 2px solid #fff;
-      box-shadow: var(--shadow);
-      position: relative;
-    }
-    .snapshot-box img { width: 100%; height: 100%; object-fit: cover; }
-    .snapshot-tag {
-      position: absolute;
-      top: 10px; left: 10px;
-      background: rgba(15,35,71,0.88);
-      color: #fff;
-      font-size: 11px;
-      font-weight: 800;
-      padding: 4px 10px;
-      border-radius: 8px;
-    }
-
-    .player-select-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    .p-select-btn {
-      background: var(--bg);
-      color: var(--f45-navy);
-      padding: 12px;
-      font-size: 14px;
-      border: 2px solid var(--border);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .p-select-left { display: flex; align-items: center; gap: 8px; }
-    .p-dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; }
-    .p-select-btn.caught {
-      background: var(--f45-red-soft);
-      border-color: var(--f45-red);
-      color: var(--f45-red);
-    }
-
-    /* 벌칙 카드 (칼로리 & 활동량 포함) */
-    .penalty-card {
-      background: #fff;
-      border: 2px solid var(--f45-red);
-      border-radius: 16px;
-      padding: 14px 14px 14px 18px;
-      box-shadow: 0 8px 18px rgba(227, 24, 55, 0.08);
-      position: relative;
-    }
-    .penalty-card::before {
-      content: "";
-      position: absolute;
-      left: 0; top: 0; bottom: 0;
-      width: 6px;
-      background: var(--f45-red);
-      border-radius: 14px 0 0 14px;
-    }
-    .ex-meta { display: flex; gap: 6px; margin: 6px 0; flex-wrap: wrap; }
-    .meta-pill {
-      font-size: 11px;
-      font-weight: 800;
-      padding: 3px 8px;
-      border-radius: 6px;
-      background: var(--surface-2);
-      color: var(--f45-navy);
-    }
-    .meta-pill.kcal { background: #FFF7ED; color: #EA580C; }
-
-    /* 최종 랭킹표 */
-    .rank-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .rank-item:last-child { border-bottom: none; }
-    .rank-left { display: flex; align-items: center; gap: 10px; }
-    .rank-num {
-      width: 26px;
-      height: 26px;
-      border-radius: 8px;
-      background: var(--surface-2);
-      color: var(--f45-navy);
-      font-size: 13px;
-      font-weight: 900;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .rank-num.top1 { background: #FEF3C7; color: #D97706; }
-    .mt-auto { margin-top: auto; }
-  </style>
-</head>
-<body>
-
-  <!-- 목업 화면 점프 바 -->
-  <div class="mockup-toolbar">
-    <div class="toolbar-title">
-      <span>🎨 LuddFit v2 목업 (색상지정 + 자세미션 + 칼로리/랭킹)</span>
-      <span>로컬 테스트</span>
-    </div>
-    <div class="jump-btns">
-      <button class="jump-btn active" data-jump="lobby">1.로비</button>
-      <button class="jump-btn" data-jump="camera">2.카메라</button>
-      <button class="jump-btn" data-jump="judge">3.판정</button>
-      <button class="jump-btn" data-jump="penalty">4.벌칙</button>
-      <button class="jump-btn" data-jump="summary">5.랭킹</button>
-    </div>
-  </div>
-
-  <div class="phone-frame">
-    <div class="header">
-      <div class="brand">
-        <div class="f45-mark">
-          <span class="mark-left">LUDD</span>
-          <span class="mark-right">FIT</span>
-        </div>
-        <span class="brand-sub">HIDE OR POSE</span>
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#14264b" />
+    <title>LuddFit · 카메라 피트니스 게임</title>
+    <link rel="stylesheet" href="./ui.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap brandbar">
+        <div class="brand" aria-label="LuddFit">Ludd<span>Fit</span></div>
+        <span class="stage" id="stage">게임 설정</span>
       </div>
-      <div class="round-pill" id="roundBadge">LOBBY</div>
-    </div>
-
-    <!-- 1. LOBBY -->
-    <section id="screen-lobby" class="screen active">
-      <!-- 게임 모드 선택 -->
-      <div class="card">
-        <span class="label">게임 모드 선택</span>
-        <div class="mode-grid" id="modeGrid">
-          <button class="mode-btn selected" data-mode="HIDE">
-            <span class="mode-title">🫥 숨기 모드</span>
-            <span class="mode-desc">카메라 화각 밖으로 숨기</span>
-          </button>
-          <button class="mode-btn" data-mode="POSE">
-            <span class="mode-title">⚡ 자세 미션 모드</span>
-            <span class="mode-desc">제시된 자세 늦게 하면 벌칙!</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- 인원수 & 닉네임 + 색깔 지정 -->
-      <div class="card">
-        <span class="label">참여 인원 & 색상 지정 <span class="hint">색상 점 클릭 시 변경</span></span>
-        <div class="stepper">
-          <button class="step-btn" id="minusPlayerBtn">-</button>
-          <span class="step-val" id="playerCountLabel">3명 참여</span>
-          <button class="step-btn" id="plusPlayerBtn">+</button>
-        </div>
-        <div class="player-rows" id="playerRows"></div>
-      </div>
-
-      <!-- 시간 설정 분리 (숨기/미션 3~20초 vs 운동 30~60초) -->
-      <div class="card">
-        <span class="label">숨기 / 자세 미션 시간 <span class="hint">짧고 강렬하게!</span></span>
-        <div class="option-grid-5" id="hideTimeOptions">
-          <button class="opt-btn" data-val="3">3초</button>
-          <button class="opt-btn selected" data-val="5">5초</button>
-          <button class="opt-btn" data-val="10">10초</button>
-          <button class="opt-btn" data-val="15">15초</button>
-          <button class="opt-btn" data-val="20">20초</button>
-        </div>
-
-        <span class="label" style="margin-top:12px;">벌칙 운동 시간 <span class="hint">걸린 사람이 운동할 시간</span></span>
-        <div class="option-grid-3" id="workoutTimeOptions">
-          <button class="opt-btn selected" data-val="30">30초</button>
-          <button class="opt-btn" data-val="45">45초</button>
-          <button class="opt-btn" data-val="60">60초</button>
-        </div>
-      </div>
-
-      <div class="mt-auto">
-        <button class="btn-primary" id="startGameBtn">🔥 LuddFit 시작 (3 라운드)</button>
-      </div>
-    </section>
-
-    <!-- 2. CAMERA -->
-    <section id="screen-camera" class="screen">
-      <div class="cam-wrapper">
-        <div class="sim-fallback" id="simFallback" style="display:none;">
-          <div style="font-size:34px; margin-bottom:8px;">📷</div>
-          <strong style="color:#fff;">카메라 시뮬레이션 뷰</strong>
-          카메라를 사용할 수 없어 예시 화면으로 진행합니다.
-        </div>
-        <video id="videoEl" autoplay playsinline muted></video>
-        <div class="cam-overlay">
-          <div class="cam-top">
-            <div class="rec-badge"><span class="rec-dot"></span> <span id="scanStatus">READY</span></div>
-            <button class="btn-secondary" id="flipCamBtn" style="padding:7px 11px; font-size:12px; background:rgba(255,255,255,0.92);">🔄 전환</button>
-          </div>
-          <div class="timer-display">
-            <div class="mission-banner" id="missionBanner">숨을 곳으로 피하세요!</div>
-            <div class="big-time" id="timerNum">5</div>
-          </div>
-          <div style="text-align:center; font-size:12px; color:#E2E8F0; font-weight:700;">
-            0초에 스냅샷을 촬영합니다
-          </div>
-        </div>
-      </div>
-      <button class="btn-secondary" id="skipTimerBtn">⚡ 즉시 촬영 & 판정 화면 보기</button>
-    </section>
-
-    <!-- 3. JUDGE -->
-    <section id="screen-judge" class="screen">
-      <div class="snapshot-box">
-        <img id="snapshotImg" alt="Captured Snapshot" />
-        <span class="snapshot-tag" id="judgeTag">📸 CAPTURED</span>
-      </div>
-
-      <div class="card">
-        <span class="label" id="judgePromptLabel">걸린 사람을 색상으로 찾아 체크하세요</span>
-        <div class="player-select-grid" id="judgePlayerGrid"></div>
-      </div>
-
-      <div class="mt-auto" style="display:flex; flex-direction:column; gap:8px;">
-        <button class="btn-primary" id="spinRouletteBtn">🎲 걸린 사람 벌칙 뽑기 (0명)</button>
-        <button class="btn-secondary" id="allSurvivedBtn">모두 성공! 다음 라운드로</button>
-      </div>
-    </section>
-
-    <!-- 4. PENALTY -->
-    <section id="screen-penalty" class="screen">
-      <div class="card" style="background:var(--f45-red-soft); border-color:rgba(227,24,55,0.25); text-align:center; padding:10px;">
-        <strong style="color:var(--f45-red); font-size:13px;">🚨 벌칙 배정 완료! 설정된 운동 시간 동안 불태우세요</strong>
-      </div>
-
-      <div id="penaltyList" style="display:flex; flex-direction:column; gap:10px; overflow-y:auto; max-height:360px;"></div>
-
-      <div class="card" style="text-align:center;">
-        <span class="label" style="justify-content:center;">벌칙 운동 타이머 (<span id="workoutSecBadge">30</span>초)</span>
-        <div style="font-size:46px; font-weight:900; color:var(--f45-navy); font-variant-numeric:tabular-nums;" id="workoutTimerVal">30</div>
-        <button class="btn-navy" id="startWorkoutTimerBtn" style="margin-top:8px; padding:10px;">⏱️ 운동 타이머 시작</button>
-      </div>
-
-      <div class="mt-auto">
-        <button class="btn-primary" id="completePenaltyBtn">✅ 운동 완료! 다음 라운드</button>
-      </div>
-    </section>
-
-    <!-- 5. SUMMARY (생존 순위 + 칼로리/활동량) -->
-    <section id="screen-summary" class="screen">
-      <div class="card" style="background:linear-gradient(135deg, var(--f45-navy), #1C3B73); color:#fff; border:none;">
-        <div style="font-size:12px; font-weight:800; color:#94A3B8;">TOTAL TEAM BURN</div>
-        <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:4px;">
-          <div style="font-size:32px; font-weight:900; color:#fff;" id="totalTeamKcal">0 kcal</div>
-          <div style="font-size:12px; font-weight:700; color:#FCA5A5;" id="totalTeamActivity">총 활동량 0 pts</div>
-        </div>
-      </div>
-
-      <div class="card" style="flex:1; overflow-y:auto;">
-        <span class="label">🏆 생존 순위 랭킹표 <span class="hint">안 걸릴수록 상위권!</span></span>
-        <div id="summaryList"></div>
-      </div>
-
-      <div class="mt-auto">
-        <button class="btn-primary" id="restartBtn">새 게임 시작하기</button>
-      </div>
-    </section>
-  </div>
-
-  <canvas id="captureCanvas" style="display:none;"></canvas>
-
-  <script>
-    const COLOR_PALETTE = [
-      { name: "레드", hex: "#E31837" },
-      { name: "블루", hex: "#1B64F2" },
-      { name: "그린", hex: "#10B981" },
-      { name: "옐로우", hex: "#F59E0B" },
-      { name: "퍼플", hex: "#8B5CF6" },
-      { name: "핑크", hex: "#EC4899" },
-      { name: "시안", hex: "#06B6D4" },
-      { name: "네이비", hex: "#0F2347" }
-    ];
-
-    const POSE_MISSIONS = [
-      "🔥 플랭크 자세로 버티기!",
-      "⚡ 스쿼트 자세로 얼음!",
-      "🙌 양손 만세 + 한 발 들기!",
-      "💪 푸시업 준비 자세 잡기!",
-      "🏃 런지 자세로 멈추기!"
-    ];
-
-    // 운동별 예상 칼로리(kcal) 및 활동량 점수(pts)
-    const EXERCISES = [
-      { id: 1, name: "버피 테스트", cat: "전신 고강도", kcal: 18, pts: 95, desc: "스쿼트 후 푸시업 자세로 뻗었다가 일어나며 수직 점프!" },
-      { id: 2, name: "마운틴 클라이머", cat: "유산소/코어", kcal: 15, pts: 85, desc: "푸시업 자세에서 무릎을 가슴 쪽으로 빠르게 교차합니다." },
-      { id: 3, name: "점프 스쿼트", cat: "하체 파워", kcal: 14, pts: 80, desc: "깊게 스쿼트한 뒤 폭발적으로 점프해 착지하세요." },
-      { id: 4, name: "플랭크 숄더 탭", cat: "코어 안정성", kcal: 11, pts: 70, desc: "플랭크 자세에서 몸통이 흔들리지 않게 반대 어깨 터치!" },
-      { id: 5, name: "점핑 런지", cat: "하체/밸런스", kcal: 16, pts: 88, desc: "런지 자세에서 점프하며 앞뒤 다리를 교차 착지하세요." },
-      { id: 6, name: "하이 니즈", cat: "전신 유산소", kcal: 13, pts: 75, desc: "제자리에서 무릎을 골반 높이까지 빠르게 들어 올립니다." },
-      { id: 7, name: "스케이터 점프", cat: "민첩성", kcal: 14, pts: 78, desc: "좌우로 넓게 점프하며 한 발로 중심을 잡습니다." }
-    ];
-
-    const state = {
-      mode: "HIDE", // HIDE | POSE
-      currentPoseMission: POSE_MISSIONS[0],
-      players: [
-        { id: "p1", name: "민수", colorIdx: 0, caughtCount: 1, totalKcal: 18, totalPts: 95, logs: ["버피 테스트 (18kcal)"] },
-        { id: "p2", name: "지연", colorIdx: 1, caughtCount: 0, totalKcal: 0, totalPts: 0, logs: [] },
-        { id: "p3", name: "철수", colorIdx: 2, caughtCount: 2, totalKcal: 29, totalPts: 165, logs: ["마운틴 클라이머 (15kcal)", "점프 스쿼트 (14kcal)"] }
-      ],
-      hideDuration: 5,      // 3~20초
-      workoutDuration: 30,  // 30~60초
-      totalRounds: 3,
-      currentRound: 1,
-      facingMode: "user",
-      stream: null,
-      cameraRequestId: 0,
-      secondsRemaining: 0,
-      timerId: null,
-      workoutTimerId: null,
-      caughtIds: new Set(["p1"])
-    };
-
-    function showScreen(name) {
-      document.querySelectorAll(".screen").forEach(el => el.classList.remove("active"));
-      document.getElementById(`screen-${name}`).classList.add("active");
-      document.querySelectorAll(".jump-btn").forEach(b => b.classList.toggle("active", b.dataset.jump === name));
-
-      const badge = document.getElementById("roundBadge");
-      badge.textContent = name === "lobby" ? "LOBBY" :
-                          name === "summary" ? "RANKING" :
-                          `ROUND ${state.currentRound} / ${state.totalRounds}`;
-    }
-
-    // 상단 점프 바
-    document.querySelectorAll(".jump-btn").forEach(btn => {
-      btn.onclick = () => {
-        clearInterval(state.timerId);
-        clearInterval(state.workoutTimerId);
-        const target = btn.dataset.jump;
-        if (target === "camera") startRoundCamera();
-        else if (target === "judge") {
-          stopCamera();
-          drawSimSnapshot();
-          renderJudgePlayers();
-          showScreen("judge");
-        } else if (target === "penalty") {
-          stopCamera();
-          if (state.caughtIds.size === 0) state.caughtIds.add(state.players[0].id);
-          runRoulette(true);
-        } else if (target === "summary") {
-          stopCamera();
-          renderSummary();
-          showScreen("summary");
-        } else {
-          stopCamera();
-          showScreen("lobby");
-        }
-      };
-    });
-
-    // 모드 선택
-    document.querySelectorAll("#modeGrid .mode-btn").forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll("#modeGrid .mode-btn").forEach(b => b.classList.remove("selected"));
-        btn.classList.add("selected");
-        state.mode = btn.dataset.mode;
-      };
-    });
-
-    // 인원수 조절 (2~8명)
-    function updatePlayerCount(delta) {
-      const next = state.players.length + delta;
-      if (next < 2 || next > 8) return;
-      if (delta > 0) {
-        const idx = state.players.length;
-        state.players.push({
-          id: "p" + Date.now() + idx,
-          name: `플레이어 ${idx + 1}`,
-          colorIdx: idx % COLOR_PALETTE.length,
-          caughtCount: 0, totalKcal: 0, totalPts: 0, logs: []
-        });
-      } else {
-        state.players.pop();
-      }
-      renderPlayerRows();
-    }
-
-    document.getElementById("minusPlayerBtn").onclick = () => updatePlayerCount(-1);
-    document.getElementById("plusPlayerBtn").onclick = () => updatePlayerCount(1);
-
-    function renderPlayerRows() {
-      document.getElementById("playerCountLabel").textContent = `${state.players.length}명 참여`;
-      const container = document.getElementById("playerRows");
-      container.innerHTML = "";
-
-      state.players.forEach((p) => {
-        const col = COLOR_PALETTE[p.colorIdx];
-        const row = document.createElement("div");
-        row.className = "player-row";
-
-        const dotBtn = document.createElement("button");
-        dotBtn.className = "color-dot-btn";
-        dotBtn.style.background = col.hex;
-        dotBtn.title = "클릭하여 색상 변경";
-
-        const input = document.createElement("input");
-        input.type = "text";
-        input.value = p.name;
-        input.maxLength = 12;
-        input.oninput = (e) => { p.name = e.target.value.trim() || "익명"; };
-
-        const tag = document.createElement("span");
-        tag.className = "color-name-tag";
-        tag.style.background = col.hex;
-        tag.textContent = col.name;
-
-        const cycleColor = () => {
-          p.colorIdx = (p.colorIdx + 1) % COLOR_PALETTE.length;
-          renderPlayerRows();
-        };
-        dotBtn.onclick = cycleColor;
-        tag.onclick = cycleColor;
-
-        row.append(dotBtn, input, tag);
-        container.appendChild(row);
-      });
-    }
-
-    // 시간 옵션 선택
-    document.querySelectorAll("#hideTimeOptions .opt-btn").forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll("#hideTimeOptions .opt-btn").forEach(b => b.classList.remove("selected"));
-        btn.classList.add("selected");
-        state.hideDuration = Number(btn.dataset.val);
-      };
-    });
-
-    document.querySelectorAll("#workoutTimeOptions .opt-btn").forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll("#workoutTimeOptions .opt-btn").forEach(b => b.classList.remove("selected"));
-        btn.classList.add("selected");
-        state.workoutDuration = Number(btn.dataset.val);
-      };
-    });
-
-    document.getElementById("startGameBtn").onclick = () => {
-      state.currentRound = 1;
-      state.players.forEach(p => { p.caughtCount = 0; p.totalKcal = 0; p.totalPts = 0; p.logs = []; });
-      state.caughtIds.clear();
-      startRoundCamera();
-    };
-
-    // 카메라 제어
-    async function startCameraCountdown() {
-      clearInterval(state.timerId);
-      stopCamera();
-      const requestId = state.cameraRequestId;
-      const video = document.getElementById("videoEl");
-      const fallback = document.getElementById("simFallback");
-      const status = document.getElementById("scanStatus");
-      const timer = document.getElementById("timerNum");
-      const flip = document.getElementById("flipCamBtn");
-      flip.disabled = true;
-      status.textContent = "카메라 준비 중";
-      timer.textContent = state.secondsRemaining;
-      fallback.style.display = "none";
-      video.style.display = "none";
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: state.facingMode }, audio: false });
-        if (requestId !== state.cameraRequestId) {
-          stream.getTracks().forEach(track => track.stop());
-          return;
-        }
-        state.stream = stream;
-        video.srcObject = stream;
-        video.style.display = "block";
-        await video.play();
-        if (requestId !== state.cameraRequestId) return;
-      } catch {
-        if (requestId !== state.cameraRequestId) return;
-        stopCamera();
-        video.style.display = "none";
-        fallback.style.display = "flex";
-      }
-
-      flip.disabled = false;
-      status.textContent = state.mode === "POSE" ? "POSE RUSH" : "HIDE MODE";
-      state.timerId = setInterval(() => {
-        state.secondsRemaining--;
-        timer.textContent = state.secondsRemaining;
-        if (state.secondsRemaining <= 0) {
-          clearInterval(state.timerId);
-          captureAndJudge();
-        }
-      }, 1000);
-    }
-
-    function stopCamera() {
-      // 권한 선택 전에 판정이나 다른 화면으로 이동한 요청도 무효화한다.
-      state.cameraRequestId++;
-      if (state.stream) {
-        state.stream.getTracks().forEach(t => t.stop());
-        state.stream = null;
-      }
-      document.getElementById("videoEl").srcObject = null;
-    }
-
-    document.getElementById("flipCamBtn").onclick = () => {
-      state.facingMode = state.facingMode === "user" ? "environment" : "user";
-      startCameraCountdown();
-    };
-
-    function startRoundCamera() {
-      showScreen("camera");
-      state.secondsRemaining = state.hideDuration;
-      const bannerEl = document.getElementById("missionBanner");
-
-      if (state.mode === "POSE") {
-        state.currentPoseMission = POSE_MISSIONS[Math.floor(Math.random() * POSE_MISSIONS.length)];
-        bannerEl.textContent = state.currentPoseMission;
-        bannerEl.style.background = "#1B64F2";
-      } else {
-        bannerEl.textContent = "🫥 카메라 밖으로 숨으세요!";
-        bannerEl.style.background = "#E31837";
-      }
-
-      startCameraCountdown();
-    }
-
-    document.getElementById("skipTimerBtn").onclick = () => {
-      clearInterval(state.timerId);
-      captureAndJudge();
-    };
-
-    function drawSimSnapshot() {
-      const canvas = document.getElementById("captureCanvas");
-      const ctx = canvas.getContext("2d");
-      canvas.width = 640;
-      canvas.height = 360;
-      ctx.fillStyle = "#0F2347";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.strokeStyle = state.mode === "POSE" ? "#1B64F2" : "#E31837";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(20, 20, 600, 320);
-      ctx.fillStyle = "#FFFFFF";
-      ctx.font = "bold 24px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(state.mode === "POSE" ? state.currentPoseMission : "HIDE MODE SNAPSHOT", 320, 170);
-      ctx.fillStyle = "#94A3B8";
-      ctx.font = "15px sans-serif";
-      ctx.fillText(`Round ${state.currentRound} (${state.hideDuration}초 타이머 종료)`, 320, 205);
-      document.getElementById("snapshotImg").src = canvas.toDataURL("image/jpeg", 0.85);
-    }
-
-    function captureAndJudge() {
-      const video = document.getElementById("videoEl");
-      const canvas = document.getElementById("captureCanvas");
-      const ctx = canvas.getContext("2d");
-      canvas.width = 640;
-      canvas.height = 360;
-
-      if (state.stream && video.readyState >= 2) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        document.getElementById("snapshotImg").src = canvas.toDataURL("image/jpeg", 0.85);
-      } else {
-        drawSimSnapshot();
-      }
-      stopCamera();
-      state.caughtIds.clear();
-      renderJudgePlayers();
-      showScreen("judge");
-    }
-
-    function renderJudgePlayers() {
-      const grid = document.getElementById("judgePlayerGrid");
-      const spinBtn = document.getElementById("spinRouletteBtn");
-      const promptEl = document.getElementById("judgePromptLabel");
-      promptEl.textContent = state.mode === "POSE"
-        ? "미션 자세를 가장 늦게/못 한 사람을 체크하세요"
-        : "카메라에 걸린 사람을 색상으로 찾아 체크하세요";
-
-      grid.innerHTML = "";
-      state.players.forEach(p => {
-        const col = COLOR_PALETTE[p.colorIdx];
-        const isCaught = state.caughtIds.has(p.id);
-        const btn = document.createElement("button");
-        btn.className = "p-select-btn" + (isCaught ? " caught" : "");
-        btn.innerHTML = `
-          <span class="p-select-left">
-            <span class="p-dot" style="background:${col.hex}"></span>
-            <span>${p.name}</span>
-          </span>
-          <span style="font-size:12px;">${isCaught ? "🚨 벌칙" : "통과"}</span>
-        `;
-        btn.onclick = () => {
-          if (state.caughtIds.has(p.id)) state.caughtIds.delete(p.id);
-          else state.caughtIds.add(p.id);
-          renderJudgePlayers();
-        };
-        grid.appendChild(btn);
-      });
-      spinBtn.textContent = `🎲 걸린 사람 벌칙 뽑기 (${state.caughtIds.size}명)`;
-    }
-
-    document.getElementById("allSurvivedBtn").onclick = () => nextRoundOrFinish();
-    document.getElementById("spinRouletteBtn").onclick = () => {
-      if (state.caughtIds.size === 0) return alert("벌칙 받을 사람을 최소 1명 선택해 주세요!");
-      runRoulette(false);
-    };
-
-    function runRoulette(isQuickPreview = false) {
-      showScreen("penalty");
-      clearInterval(state.workoutTimerId);
-      const listEl = document.getElementById("penaltyList");
-      const sec = state.workoutDuration;
-      document.getElementById("workoutSecBadge").textContent = sec;
-      document.getElementById("workoutTimerVal").textContent = sec;
-
-      const caughtPlayers = state.players.filter(p => state.caughtIds.has(p.id));
-      let ticks = 0;
-      const maxTicks = isQuickPreview ? 1 : 10;
-
-      const rouletteId = setInterval(() => {
-        ticks++;
-        listEl.innerHTML = "";
-        const picks = caughtPlayers.map(p => ({
-          player: p,
-          ex: EXERCISES[Math.floor(Math.random() * EXERCISES.length)]
-        }));
-
-        picks.forEach(({ player, ex }) => {
-          const col = COLOR_PALETTE[player.colorIdx];
-          const div = document.createElement("div");
-          div.className = "penalty-card";
-          div.innerHTML = `
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <span style="display:inline-flex; align-items:center; gap:6px; font-weight:900; font-size:14px;">
-                <span class="p-dot" style="background:${col.hex}"></span> ${player.name} (${col.name})
-              </span>
-              <span class="meta-pill">${ex.cat}</span>
+    </header>
+    <main class="wrap">
+      <section id="lobby">
+        <h1>게임 설정</h1>
+        <p class="lead">
+          한 대의 카메라로 함께 플레이하세요. 걸린 사람이 운동하는 동안 나머지는
+          다음 라운드에 도전합니다.
+        </p>
+        <div class="settings">
+          <div class="panel">
+            <div class="panel-heading">
+              <h2>참가자</h2>
+              <span class="muted" id="count"></span>
             </div>
-            <div style="font-size:20px; font-weight:900; color:var(--f45-navy); margin:6px 0 4px;">
-              ${ex.name} <span style="color:var(--f45-red);">${sec}초</span>
-            </div>
-            <div class="ex-meta">
-              <span class="meta-pill kcal">🔥 약 ${ex.kcal} kcal</span>
-              <span class="meta-pill">⚡ 활동량 +${ex.pts} pts</span>
-            </div>
-            <div style="font-size:12px; color:var(--muted);">${ex.desc}</div>
-          `;
-          listEl.appendChild(div);
-        });
-
-        if (ticks >= maxTicks) {
-          clearInterval(rouletteId);
-          if (!isQuickPreview) {
-            picks.forEach(({ player, ex }) => {
-              player.caughtCount++;
-              player.totalKcal += ex.kcal;
-              player.totalPts += ex.pts;
-              player.logs.push(`${ex.name}(${ex.kcal}kcal)`);
-            });
-          }
-          document.getElementById("startWorkoutTimerBtn").onclick = () => startWorkoutTimer(sec);
-        }
-      }, 80);
-    }
-
-    function startWorkoutTimer(sec) {
-      clearInterval(state.workoutTimerId);
-      let left = sec;
-      const valEl = document.getElementById("workoutTimerVal");
-      valEl.textContent = left;
-      state.workoutTimerId = setInterval(() => {
-        left--;
-        valEl.textContent = left <= 0 ? "DONE!" : left;
-        if (left <= 0) clearInterval(state.workoutTimerId);
-      }, 1000);
-    }
-
-    document.getElementById("completePenaltyBtn").onclick = () => {
-      clearInterval(state.workoutTimerId);
-      nextRoundOrFinish();
-    };
-
-    function nextRoundOrFinish() {
-      if (state.currentRound < state.totalRounds) {
-        state.currentRound++;
-        startRoundCamera();
-      } else {
-        renderSummary();
-        showScreen("summary");
-      }
-    }
-
-    function renderSummary() {
-      const list = document.getElementById("summaryList");
-      list.innerHTML = "";
-
-      let teamKcal = 0, teamPts = 0;
-      state.players.forEach(p => { teamKcal += p.totalKcal; teamPts += p.totalPts; });
-      document.getElementById("totalTeamKcal").textContent = `${teamKcal} kcal`;
-      document.getElementById("totalTeamActivity").textContent = `총 활동량 ${teamPts} pts`;
-
-      // 최대한 안 걸린 사람 순위 정렬 (적발 횟수 오름차순)
-      const sorted = [...state.players].sort((a, b) => a.caughtCount - b.caughtCount);
-      sorted.forEach((p, idx) => {
-        const col = COLOR_PALETTE[p.colorIdx];
-        const row = document.createElement("div");
-        row.className = "rank-item";
-        const rankLabel = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : `${idx + 1}`;
-        row.innerHTML = `
-          <div class="rank-left">
-            <div class="rank-num ${idx === 0 ? 'top1' : ''}">${rankLabel}</div>
-            <div>
-              <div style="display:flex; align-items:center; gap:6px; font-weight:800; font-size:15px;">
-                <span class="p-dot" style="background:${col.hex}"></span>
-                <span>${p.name}</span>
+            <div id="roster"></div>
+            <button class="secondary full" id="add">＋ 참가자 추가</button>
+          </div>
+          <div class="panel">
+            <h2>게임 규칙</h2>
+            <label for="mode">게임 모드</label
+            ><select id="mode">
+              <option value="hide">숨기 · 화면에 보이면 벌칙</option>
+              <option value="pose">자세 미션 · 자세를 못 잡으면 벌칙</option>
+            </select>
+            <div class="options">
+              <div>
+                <label for="roundSeconds">미션 시간</label
+                ><select id="roundSeconds">
+                  <option>3</option>
+                  <option selected>5</option>
+                  <option>10</option>
+                  <option>15</option>
+                  <option>20</option>
+                </select>
               </div>
-              <div style="font-size:11px; color:var(--muted); margin-top:2px;">
-                ${p.logs.length ? p.logs.join(", ") : "완벽 은신! 벌칙 없음"}
+              <div>
+                <label for="penaltySeconds">운동 시간</label
+                ><select id="penaltySeconds">
+                  <option>30</option>
+                  <option>45</option>
+                  <option>60</option>
+                </select>
               </div>
             </div>
+            <label for="rounds">라운드 수</label
+            ><select id="rounds">
+              <option value="3">3라운드</option>
+              <option value="5">5라운드</option>
+              <option value="0">계속 플레이</option>
+            </select>
           </div>
-          <div style="text-align:right; white-space:nowrap;">
-            <div style="font-weight:900; font-size:13px; color:${p.caughtCount === 0 ? 'var(--f45-blue)' : 'var(--f45-red)'};">
-              ${p.caughtCount}회 적발
+        </div>
+        <button class="primary" id="prepare">카메라 준비</button>
+      </section>
+      <section id="session" hidden>
+        <div class="heading">
+          <div>
+            <p class="eyebrow" id="roundLabel"></p>
+            <h1 id="heading"></h1>
+          </div>
+          <button class="text-btn" id="end" hidden>게임 종료</button>
+        </div>
+        <p class="lead" id="instructions"></p>
+        <div class="live-grid">
+          <div>
+            <div id="viewfinder" class="viewfinder">
+              <video id="video" muted autoplay playsinline></video>
+              <canvas id="snapshot" hidden></canvas>
+              <div id="frameMessage" hidden></div>
+              <span class="camera-tag" id="cameraTag"></span
+              ><strong class="clock" id="clock"></strong>
             </div>
-            <div style="font-size:11px; font-weight:700; color:#EA580C;">
-              🔥 ${p.totalKcal} kcal · ${p.totalPts}pts
+            <div id="cameraControls" class="actions">
+              <button class="secondary" id="switchCamera">카메라 전환</button
+              ><button class="secondary" id="retry">다시 연결</button
+              ><button class="text-btn" id="manual">수동 판정 사용</button>
+            </div>
+            <p id="status" class="status" role="status"></p>
+            <div id="judgment" class="panel" hidden>
+              <div class="panel-heading">
+                <h2>벌칙 받을 사람</h2>
+                <span id="reviewClock" class="muted"></span>
+              </div>
+              <p id="evidence" class="muted"></p>
+              <div class="checks" id="checks"></div>
+              <div class="actions">
+                <button class="primary" id="confirm">판정 확정</button
+                ><button class="secondary" id="hold">자동 확정 멈춤</button>
+              </div>
+            </div>
+            <div id="playControls" class="actions" hidden>
+              <button class="secondary" id="pause"></button
+              ><button class="text-btn" id="capture">지금 판정</button>
             </div>
           </div>
-        `;
-        list.appendChild(row);
-      });
-    }
-
-    document.getElementById("restartBtn").onclick = () => showScreen("lobby");
-    renderPlayerRows();
-  </script>
-</body>
+          <aside>
+            <div class="panel" id="enroll">
+              <h2>이름과 옷 색 등록</h2>
+              <p class="muted">
+                한 명씩 상체와 다리가 보이게 서고 본인 이름의 등록 버튼을
+                누르세요. 서로 다른 색의 상의가 잘 구분됩니다.
+              </p>
+              <div id="registrations"></div>
+              <button class="primary full" id="start" disabled>
+                게임 시작
+              </button>
+              <button class="text-btn full" id="back">설정으로 돌아가기</button>
+            </div>
+            <div class="panel" id="bench" hidden>
+              <h2>참가자 현황</h2>
+              <div id="players"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+      <section id="results" hidden>
+        <p class="eyebrow">게임 종료</p>
+        <h1>최종 순위</h1>
+        <p class="lead" id="summary"></p>
+        <div id="ranking" class="panel"></div>
+        <button class="primary" id="restart">다시 플레이</button>
+      </section>
+    </main>
+    <script type="module" src="./app.js"></script>
+  </body>
 </html>
