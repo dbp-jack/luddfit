@@ -219,6 +219,49 @@ export function posePass(body, mission) {
   );
 }
 
+// Compare corresponding joints rather than rectangle overlap: two players with
+// outstretched arms can have overlapping boxes while their torsos are apart.
+function sameBody(a, b) {
+  const distances = [];
+  for (const i of [0, 11, 12, 23, 24, 25, 26]) {
+    const p = a.landmarks[i],
+      q = b.landmarks[i];
+    if (visible(p, 0.4) && visible(q, 0.4)) {
+      distances.push(Math.hypot((p.x - q.x) * a.aspect, p.y - q.y));
+    }
+  }
+  if (distances.length < 3) return false;
+  const size = (body) => Math.max(body.box.w * body.aspect, body.box.h);
+  const scale = Math.min(size(a), size(b));
+  distances.sort((x, y) => x - y);
+  const median = distances[Math.floor(distances.length / 2)];
+  const colorsDiffer =
+    a.signature && b.signature && shirtDistance(a.signature, b.signature) > 22;
+  return median < scale * (colorsDiffer ? 0.055 : 0.13);
+}
+
+function overlapTiles(width, height) {
+  const horizontal = width >= height;
+  const w = horizontal ? Math.ceil(width * 0.61) : width;
+  const h = horizontal ? height : Math.ceil(height * 0.61);
+  return [
+    { x: 0, y: 0, w, h },
+    { x: width - w, y: height - h, w, h },
+  ];
+}
+
+function framePoints(points, tile, width, height) {
+  if (!tile) return points;
+  return points.map((p) => ({
+    ...p,
+    x: (tile.x + p.x * tile.w) / width,
+    y: (tile.y + p.y * tile.h) / height,
+    z: (p.z * tile.w) / width,
+    // A joint extrapolated outside a tile was not observed in that crop.
+    visibility: visible(p, 0) ? p.visibility : 0,
+  }));
+}
+
 export async function createDetector() {
   const { FilesetResolver, PoseLandmarker } = await import(
     "./vendor/mediapipe/vision_bundle.mjs"
@@ -235,33 +278,67 @@ export async function createDetector() {
     numPoses: 8,
     outputSegmentationMasks: false,
   });
+  const crop = document.createElement("canvas");
+  const cropContext = crop.getContext("2d");
   return {
     scan(canvas) {
-      if (!canvas.width || !canvas.height)
-        throw new Error("촬영된 화면이 없습니다.");
-      const result = model.detect(canvas);
-      try {
-        if (!result.landmarks.length) return [];
-        const pixels = canvas
-          .getContext("2d")
-          .getImageData(0, 0, canvas.width, canvas.height);
-        return result.landmarks.flatMap((landmarks, i) => {
-          const box = boundingBox(landmarks);
-          return box
-            ? [
-                {
-                  box,
-                  signature: shirtSignature(landmarks, pixels),
-                  landmarks,
-                  worldLandmarks: result.worldLandmarks[i],
-                  aspect: canvas.width / canvas.height,
-                },
-              ]
-            : [];
-        });
-      } finally {
-        result.close();
+      const { width, height } = canvas;
+      if (!width || !height) throw new Error("촬영된 화면이 없습니다.");
+      const bodies = [];
+      let pixels;
+      function collect(input, tile) {
+        const result = model.detect(input);
+        try {
+          result.landmarks.forEach((points, i) => {
+            const landmarks = framePoints(points, tile, width, height);
+            const box = boundingBox(landmarks);
+            if (!box) return;
+            pixels ??= canvas
+              .getContext("2d")
+              .getImageData(0, 0, width, height);
+            const body = {
+              box,
+              signature: shirtSignature(landmarks, pixels),
+              landmarks,
+              worldLandmarks: result.worldLandmarks[i],
+              aspect: width / height,
+            };
+            const duplicate = bodies.findIndex((other) =>
+              sameBody(other, body),
+            );
+            if (duplicate < 0) {
+              bodies.push(body);
+            } else if (!bodies[duplicate].signature && body.signature) {
+              bodies[duplicate] = body;
+            }
+          });
+        } finally {
+          result.close();
+        }
       }
+      collect(canvas, null);
+      // A still frame gets at most two extra passes. The overlap lets a person
+      // near the seam be seen whole. Both passes sample shirt pixels in the
+      // original frame at its original resolution.
+      for (const tile of overlapTiles(width, height)) {
+        if (bodies.length >= 8) break;
+        const scale = Math.min(1, 640 / Math.max(tile.w, tile.h));
+        crop.width = Math.max(1, Math.round(tile.w * scale));
+        crop.height = Math.max(1, Math.round(tile.h * scale));
+        cropContext.drawImage(
+          canvas,
+          tile.x,
+          tile.y,
+          tile.w,
+          tile.h,
+          0,
+          0,
+          crop.width,
+          crop.height,
+        );
+        collect(crop, tile);
+      }
+      return bodies;
     },
     close() {
       model.close();
