@@ -312,11 +312,13 @@ function renderPrep() {
     ? "3초 동안 숨으세요. 감시 중 연속으로 포착된 이름은 라운드가 끝날 때까지 남습니다."
     : "처음 선 자리에서 마지막 1초 동안 미션 자세를 유지하세요.";
   $("cameraHint").textContent = manual ? "라운드가 끝나면 진행자가 판정합니다." : people.map(p => p.name).join(" → ");
-  $("lineupStatus").textContent = manual ? "수동 판정을 선택했습니다." :
+  const lineup = manual ? "수동 판정을 선택했습니다." :
     camState === "pending" ? "카메라 권한을 기다리고 있습니다." :
     camState !== "ready" ? "카메라를 연결해 주세요." :
     modelState !== "ready" ? "인식 모델을 준비하고 있습니다." :
-    (lastFrame?.observations.length || 0) + " / " + people.length + "명 · 같은 자리에서 잠시 기다리면 자동으로 시작합니다.";
+    lastFrame?.overCapacity ? "등록 인원보다 많이 보입니다. 참가자만 화면에 서 주세요." :
+    (lastFrame?.observedCount ?? 0) + " / " + people.length + "명 · 같은 자리에서 잠시 기다리면 자동으로 시작합니다.";
+  if ($("lineupStatus").textContent !== lineup) $("lineupStatus").textContent = lineup;
   $("enroll").hidden = false;
   $("bench").hidden = true;
   $("end").hidden = true;
@@ -417,6 +419,13 @@ function drawTags() {
     renderUI(null, layer);
     return;
   }
+  if (lastFrame.overCapacity) {
+    renderUI(h("span", {
+      class: "rec-badge",
+      style: {position: "absolute", top: "18%", left: "50%", transform: "translateX(-50%)"},
+    }, "인원 확인 중"), layer);
+    return;
+  }
   const scale = Math.min(width / video.videoWidth, height / video.videoHeight);
   const vw = scale * video.videoWidth, vh = scale * video.videoHeight;
   const observed = options.mode === "pose" && lastFrame.registered
@@ -439,10 +448,11 @@ function syncWatch() {
   const previousUnknown = sameRound && game.mode === "hide" ? watch.unknownCount : 0;
   const previousSamples = sameRound && game.mode === "hide" ? watch.samples : 0;
   const previousEligible = sameRound && game.mode === "hide" ? watch.unknownEligibleIds : [];
+  const previousOverCapacity = sameRound && game.mode === "hide" && watch.overCapacity;
   const endsAt = game.phase === "round" ? game.deadline : game.watchEndedAt;
   watch = { game, round: game.round, startsAt: game.watchStartedAt, previousUnknown, previousSamples,
     unknownCount: previousUnknown, samples: previousSamples, error: false,
-    previousEligible, unknownEligibleIds: previousEligible,
+    previousEligible, unknownEligibleIds: previousEligible, previousOverCapacity, overCapacity: previousOverCapacity,
     evidence: new RoundEvidence({ mode: game.mode, mission: game.mission,
       startsAt: game.watchStartedAt, endsAt, slots: tracker?.slots ?? [] }),
   };
@@ -487,6 +497,7 @@ function syncTracking() {
       watch.samples = watch.previousSamples + result.samples;
       watch.unknownCount = Math.max(watch.previousUnknown, result.unknownCount);
       if (game.mode === "hide") {
+        watch.overCapacity = watch.previousOverCapacity || result.overCapacity;
         watch.unknownEligibleIds = new Set([...watch.previousEligible, ...result.unknownEligibleIds]);
         for (const id of result.caughtIds) game.latch(id, frameAt, game.round);
         if (game.phase === "round") drawLiveMarks();
@@ -501,7 +512,8 @@ function drawLiveMarks() {
   const names = game.players.filter(p => game.latchedIds.has(p.id)).map(p => p.name);
   const message = [];
   if (names.length) message.push("이번 라운드 포착 · " + names.join(", "));
-  if (watch?.unknownCount) message.push(watch.unknownCount + "명 포착 · 이름 확인");
+  if (watch?.overCapacity) message.push("포착 인원 직접 확인");
+  else if (watch?.unknownCount) message.push(watch.unknownCount + "명 포착 · 이름 확인");
   if (watch?.error) message.push("인식 지연 · 종료 후 확인");
   panel.textContent = message.join(" / ") || "포착된 참가자를 기다리는 중";
 }
@@ -523,13 +535,15 @@ async function finishRound() {
   const result = state?.evidence.result(game.watchEndedAt);
   const samples = (result?.samples || 0) + (state?.previousSamples || 0);
   modelFailure = !manual && (drainFailed || !result || !samples || Boolean(state?.error));
-  const needsHost = manual || modelFailure || samples < 2;
+  const overCapacity = Boolean(state?.previousOverCapacity || result?.overCapacity);
+  const needsHost = manual || modelFailure || samples < 2 || overCapacity;
   pendingPoseIds = new Set();
   if (game.mode === "hide") {
-    const unknownCount = Math.max(state?.previousUnknown || 0, result?.unknownCount || 0);
+    const unknownCount = overCapacity ? 0 : Math.max(state?.previousUnknown || 0, result?.unknownCount || 0);
     const captured = new Set([...game.latchedIds, ...(result?.caughtIds ?? [])]);
     const names = game.players.filter(p => captured.has(p.id)).map(p => p.name);
-    evidence = unknownCount ? unknownCount + "명 포착 · 이름 확인. 포착된 참가자의 이름을 누르세요." :
+    evidence = overCapacity ? "등록 인원보다 많은 사람이 연속으로 감지됐습니다. 포착된 이름을 직접 체크하고 확정하세요." :
+      unknownCount ? unknownCount + "명 포착 · 이름 확인. 포착된 참가자의 이름을 누르세요." :
       needsHost ? "진행자가 이번 라운드에 포착된 이름을 확인해 주세요." :
       names.length ? "라운드 중 연속 포착 · " + names.join(", ") : "라운드 중 연속 포착된 참가자가 없습니다.";
     const unknownEligibleIds = new Set([...(state?.previousEligible ?? []), ...(result?.unknownEligibleIds ?? [])]);
@@ -542,7 +556,8 @@ async function finishRound() {
       else if (verdict === false) caught.push(id);
     }
     const uncertain = pendingPoseIds.size > 0;
-    evidence = manual ? "진행자가 벌칙을 받을 이름을 체크한 뒤 확정하세요." :
+    evidence = overCapacity ? "마지막 1초에 등록 인원보다 많은 사람이 연속으로 감지됐습니다. 자세를 확인하고 벌칙 대상을 직접 확정하세요." :
+      manual ? "진행자가 벌칙을 받을 이름을 체크한 뒤 확정하세요." :
       "마지막 1초의 자세를 확인했습니다." +
       (uncertain ? " 확인이 필요한 참가자의 자세를 보고 벌칙 대상을 체크한 뒤 확정하세요." : "");
     game.review(caught, now(), {manual: needsHost || uncertain});

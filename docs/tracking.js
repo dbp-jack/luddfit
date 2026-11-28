@@ -87,7 +87,7 @@ export class PositionTracker {
     this.lineup = [];
   }
 
-  advance(positions, gap) {
+  advance(positions, gap, requireUnique) {
     const previous = this.tracks;
     const links = positions.map(() => []);
     const inverse = previous.map(() => []);
@@ -110,7 +110,10 @@ export class PositionTracker {
     const next = positions.map((p, i) => {
       const j = bestPrevious[i], old = previous[j];
       const possibleMerge = positions.length < previous.length && links[i].length > 1;
-      if (!isolated[i] || !old || bestCurrent[j] !== i || possibleMerge)
+      // In and immediately after a surplus frame, preserve only one-to-one
+      // trajectories. Never select between plausible participants by rank.
+      const uncertainSurplus = requireUnique && (links[i].length !== 1 || inverse[j]?.length !== 1);
+      if (!isolated[i] || !old || bestCurrent[j] !== i || possibleMerge || uncertainSurplus)
         return { ...p, id: null, vx: 0, vy: 0 };
       const seconds = gap / 1000;
       return {
@@ -141,17 +144,22 @@ export class PositionTracker {
   }
 
   update(bodies, frameAt) {
+    const observedCount = bodies.length;
+    const overCapacity = observedCount > this.ids.length;
     if (!Number.isFinite(frameAt) || frameAt <= this.lastAt) {
-      return { registered: this.registered, progress: this.progress, slots: this.slots, observations: [], frameAt };
+      return { registered: this.registered, progress: this.progress, slots: this.slots,
+        observations: [], frameAt, observedCount, overCapacity };
     }
     const positions = bodies.map(geometry);
-    if (this.registered) this.advance(positions, frameAt - this.lastAt);
-    else this.register(positions, frameAt);
+    if (this.registered) {
+      this.advance(positions, frameAt - this.lastAt, overCapacity || this.tracks.length > this.ids.length);
+    } else this.register(positions, frameAt);
     this.lastAt = frameAt;
-    const observations = bodies.map((body, i) => ({
+    const observations = overCapacity ? [] : bodies.map((body, i) => ({
       id: this.registered ? this.tracks[i].id : null, body, x: positions[i].x,
     }));
-    return { registered: this.registered, progress: this.progress, slots: this.slots, observations, frameAt };
+    return { registered: this.registered, progress: this.progress, slots: this.slots,
+      observations, frameAt, observedCount, overCapacity };
   }
 }
 
@@ -197,12 +205,13 @@ export class RoundEvidence {
     this.history = [];
   }
 
-  add({ frameAt, observations }, eligibleIds) {
+  add({ frameAt, observations, overCapacity = false }, eligibleIds) {
     if (frameAt < this.startsAt || frameAt >= this.endsAt || !Number.isFinite(frameAt) ||
         (this.history.length && frameAt <= this.history.at(-1).at)) return this.result();
     const eligible = new Set(eligibleIds);
     const seen = [], votes = {};
-    const people = this.mode === "pose" ? poseObservations(observations, this.slots) : observations;
+    const candidates = overCapacity ? [] : observations;
+    const people = this.mode === "pose" ? poseObservations(candidates, this.slots) : candidates;
     let unknown = 0;
     for (const o of people) {
       if (o.id == null) { unknown++; continue; }
@@ -213,7 +222,7 @@ export class RoundEvidence {
     if (this.mode === "pose" && people.length && !unknown) {
       for (const id of eligible) if (!seen.includes(id)) votes[id] = false;
     }
-    this.history.push({ at: frameAt, eligible, seen, votes, unknown });
+    this.history.push({ at: frameAt, eligible, seen, votes, unknown, overCapacity });
     return this.result(frameAt + 0.001);
   }
 
@@ -221,6 +230,9 @@ export class RoundEvidence {
     const end = Math.min(actualEndAt, this.endsAt);
     const start = this.mode === "pose" ? Math.max(this.startsAt, end - 1000) : this.startsAt;
     const frames = this.history.filter(frame => frame.at >= start && frame.at < end);
+    const usable = frames.filter(frame => !frame.overCapacity);
+    const overCapacity = frames.some((frame, i) => frame.overCapacity && frames[i - 1]?.overCapacity &&
+      frame.at - frames[i - 1].at <= MAX_FRAME_GAP);
     const caughtIds = new Set();
     const unknownEligibleIds = new Set();
     const poseById = {};
@@ -240,12 +252,12 @@ export class RoundEvidence {
     } else {
       unknownCount = frames.reduce((max, frame) => Math.max(max, frame.unknown), 0);
       for (const { id } of this.slots) {
-        const votes = frames.filter(frame => frame.eligible.has(id))
+        const votes = usable.filter(frame => frame.eligible.has(id))
           .map(frame => ({ at: frame.at, value: frame.votes[id] ?? null }));
         poseById[id] = poseVerdict(votes);
       }
     }
-    return { caughtIds: [...caughtIds], poseById, samples: frames.length,
+    return { caughtIds: [...caughtIds], poseById, samples: usable.length, overCapacity,
       unknownCount, unknownSeen: unknownCount > 0, unknownEligibleIds: [...unknownEligibleIds] };
   }
 }
