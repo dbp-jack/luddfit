@@ -1,146 +1,190 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ko">
-  <head>
-    <meta charset="utf-8" />
-    <meta
-      name="viewport"
-      content="width=device-width,initial-scale=1,viewport-fit=cover"
-    />
-    <meta name="theme-color" content="#14264b" />
-    <title>LuddFit · 카메라 피트니스 게임</title>
-    <link rel="stylesheet" href="./ui.css" />
-  </head>
-  <body>
-    <header>
-      <div class="wrap brandbar">
-        <div class="brand" aria-label="LuddFit">Ludd<span>Fit</span></div>
-        <span class="stage" id="stage">게임 설정</span>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LuddFit · HIDE OR POSE</title>
+  <meta name="theme-color" content="#0F2347" />
+  <link rel="stylesheet" href="./ui.css" />
+</head>
+<body>
+  <main class="phone-frame" aria-label="LuddFit">
+    <div class="header">
+      <div class="brand">
+        <div class="f45-mark">
+          <span class="mark-left">LUDD</span>
+          <span class="mark-right">FIT</span>
+        </div>
+        <span class="brand-sub">HIDE OR POSE</span>
       </div>
-    </header>
-    <main class="wrap">
-      <section id="lobby">
-        <h1>게임 설정</h1>
-        <p class="lead">
-          한 대의 카메라로 함께 플레이하세요. 걸린 사람이 운동하는 동안 나머지는
-          다음 라운드에 도전합니다.
-        </p>
-        <div class="settings">
-          <div class="panel">
-            <div class="panel-heading">
-              <h2>참가자</h2>
-              <span class="muted" id="count"></span>
-            </div>
-            <div id="roster"></div>
-            <button class="secondary full" id="add">＋ 참가자 추가</button>
+      <div class="round-pill" id="roundBadge">LOBBY</div>
+    </div>
+
+    <!-- 1. LOBBY -->
+    <section id="screen-lobby" class="screen active">
+      <!-- 게임 모드 선택 -->
+      <div class="card">
+        <span class="label">게임 모드 선택</span>
+        <div class="mode-grid" id="modeGrid">
+          <button class="mode-btn selected" data-mode="HIDE">
+            <span class="mode-title">🫥 숨기 모드</span>
+            <span class="mode-desc">카메라 화각 밖으로 숨기</span>
+          </button>
+          <button class="mode-btn" data-mode="POSE">
+            <span class="mode-title">⚡ 자세 미션 모드</span>
+            <span class="mode-desc">제시된 자세 늦게 하면 벌칙!</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 인원수 & 닉네임 + 색깔 지정 -->
+      <div class="card">
+        <span class="label">참여 인원 & 색상 지정 <span class="hint">색상 점 클릭 시 변경</span></span>
+        <div class="stepper">
+          <button class="step-btn" id="minusPlayerBtn" aria-label="참가자 한 명 줄이기">-</button>
+          <span class="step-val" id="playerCountLabel">3명 참여</span>
+          <button class="step-btn" id="plusPlayerBtn" aria-label="참가자 한 명 추가">+</button>
+        </div>
+        <div class="player-rows" id="playerRows"></div>
+      </div>
+
+      <!-- 시간 설정 분리 (숨기/미션 3~20초 vs 운동 30~60초) -->
+      <div class="card">
+        <span class="label">숨기 / 자세 미션 시간 <span class="hint">짧고 강렬하게!</span></span>
+        <div class="option-grid-5" id="hideTimeOptions">
+          <button class="opt-btn" data-val="3">3초</button>
+          <button class="opt-btn selected" data-val="5">5초</button>
+          <button class="opt-btn" data-val="10">10초</button>
+          <button class="opt-btn" data-val="15">15초</button>
+          <button class="opt-btn" data-val="20">20초</button>
+        </div>
+
+        <span class="label" style="margin-top:12px;">벌칙 운동 시간 <span class="hint">걸린 사람이 운동할 시간</span></span>
+        <div class="option-grid-3" id="workoutTimeOptions">
+          <button class="opt-btn selected" data-val="30">30초</button>
+          <button class="opt-btn" data-val="45">45초</button>
+          <button class="opt-btn" data-val="60">60초</button>
+        </div>
+      </div>
+
+      <div class="mt-auto">
+        <button class="btn-primary" id="startGameBtn">🔥 LuddFit 시작 (3 라운드)</button>
+      </div>
+    </section>
+
+    <!-- 2. CAMERA -->
+    <section id="screen-camera" class="screen">
+      <div class="cam-wrapper">
+        <div class="sim-fallback" id="frameMessage" hidden></div>
+        <video id="videoEl" autoplay playsinline muted></video>
+        <div class="cam-overlay">
+          <div class="cam-top">
+            <div class="rec-badge"><span class="rec-dot"></span> <span id="scanStatus">READY</span></div>
+            <button class="btn-secondary" id="flipCamBtn" aria-label="카메라 전환" style="padding:7px 11px; font-size:12px; background:rgba(255,255,255,0.92);">🔄 전환</button>
           </div>
-          <div class="panel">
-            <h2>게임 규칙</h2>
-            <label for="mode">게임 모드</label
-            ><select id="mode">
-              <option value="hide">숨기 · 화면에 보이면 벌칙</option>
-              <option value="pose">자세 미션 · 자세를 못 잡으면 벌칙</option>
-            </select>
-            <p class="muted" id="modeRule"></p>
-            <div class="options">
-              <div>
-                <label for="roundSeconds">미션 시간</label
-                ><select id="roundSeconds">
-                  <option>3</option>
-                  <option selected>5</option>
-                  <option>10</option>
-                  <option>15</option>
-                  <option>20</option>
-                </select>
-              </div>
-              <div>
-                <label for="penaltySeconds">운동 시간</label
-                ><select id="penaltySeconds">
-                  <option>30</option>
-                  <option>45</option>
-                  <option>60</option>
-                </select>
-              </div>
-            </div>
-            <label for="rounds">라운드 수</label
-            ><select id="rounds">
-              <option value="3">3라운드</option>
-              <option value="5">5라운드</option>
-              <option value="0">계속 플레이</option>
-            </select>
+          <div class="timer-display">
+            <div class="mission-banner" id="missionBanner">숨을 곳으로 피하세요!</div>
+            <div class="big-time" id="timerNum">5</div>
+          </div>
+          <div id="cameraHint" class="camera-hint">
+            0초에 스냅샷을 촬영합니다
           </div>
         </div>
-        <button class="primary" id="prepare">카메라 준비</button>
-      </section>
-      <section id="session" hidden>
-        <div class="heading">
-          <div>
-            <p class="eyebrow" id="roundLabel"></p>
-            <h1 id="heading"></h1>
-          </div>
-          <button class="text-btn" id="end" hidden>게임 종료</button>
+      </div>
+      <p id="liveMarks" class="live-marks" role="status" hidden></p>
+      <div id="enroll" class="card" hidden>
+        <span class="label">이름과 옷 색 등록</span>
+        <p class="help">휴대폰을 고정한 뒤, 한 명씩 카메라 앞에 서서 자기 이름의 등록 버튼을 누르세요. 영상과 옷 색은 이 기기에서만 처리합니다.</p>
+        <div id="registrations"></div>
+        <div class="round-setting">
+          <label for="rounds">라운드 수</label>
+          <select id="rounds"><option value="3">3라운드</option><option value="5">5라운드</option><option value="0">계속 플레이</option></select>
         </div>
-        <p class="lead" id="instructions"></p>
-        <div class="live-grid">
-          <div>
-            <div id="viewfinder" class="viewfinder">
-              <video id="video" muted autoplay playsinline></video>
-              <canvas id="snapshot" hidden></canvas>
-              <div id="frameMessage" hidden></div>
-              <span class="camera-tag" id="cameraTag"></span
-              ><strong class="clock" id="clock"></strong>
-            </div>
-            <div id="cameraControls" class="actions">
-              <button class="secondary" id="switchCamera">카메라 전환</button
-              ><button class="secondary" id="retry">다시 연결</button
-              ><button class="text-btn" id="manual">수동 판정 사용</button>
-            </div>
-            <p id="status" class="status" role="status"></p>
-            <p id="liveMarks" class="live-marks" role="status" hidden></p>
-            <div id="judgment" class="panel" hidden>
-              <div class="panel-heading">
-                <h2>벌칙 받을 사람</h2>
-                <span id="reviewClock" class="muted"></span>
-              </div>
-              <p id="evidence" class="muted"></p>
-              <div class="checks" id="checks"></div>
-              <div class="actions">
-                <button class="primary" id="confirm">판정 확정</button
-                ><button class="secondary" id="hold">자동 확정 멈춤</button>
-              </div>
-            </div>
-            <div id="playControls" class="actions" hidden>
-              <button class="secondary" id="pause"></button
-              ><button class="text-btn" id="capture">지금 판정</button>
-            </div>
-          </div>
-          <aside>
-            <div class="panel" id="enroll">
-              <h2>이름과 옷 색 등록</h2>
-              <p class="muted">
-                한 명씩 상체와 다리가 보이게 서고 본인 이름의 등록 버튼을
-                누르세요. 서로 다른 색의 상의가 잘 구분됩니다.
-              </p>
-              <div id="registrations"></div>
-              <button class="primary full" id="start" disabled>
-                게임 시작
-              </button>
-              <button class="text-btn full" id="back">설정으로 돌아가기</button>
-            </div>
-            <div class="panel" id="bench" hidden>
-              <h2>참가자 현황</h2>
-              <div id="players"></div>
-            </div>
-          </aside>
+        <p id="modeRule" class="help"></p>
+        <button class="btn-primary" id="start" disabled>게임 시작</button>
+        <button class="text-btn full" id="back">설정으로 돌아가기</button>
+      </div>
+      <button class="btn-secondary" id="skipTimerBtn">⚡ 즉시 촬영 &amp; 판정 화면 보기</button>
+      <details class="card participant-status" id="bench" hidden>
+        <summary>참가자 현황</summary>
+        <div id="players"></div>
+      </details>
+    </section>
+
+    <!-- 3. JUDGE -->
+    <section id="screen-judge" class="screen">
+      <div class="snapshot-box">
+        <img id="snapshotImg" alt="라운드 종료 시점의 카메라 사진" hidden />
+        <span class="snapshot-tag" id="judgeTag">📸 CAPTURED</span>
+      </div>
+
+      <div class="card">
+        <span class="label" id="judgePromptLabel">걸린 사람을 색상으로 찾아 체크하세요</span>
+        <div class="player-select-grid" id="judgePlayerGrid"></div>
+        <p id="evidence" class="help evidence"></p>
+        <div class="review-time">
+          <span id="reviewClock"></span>
+          <button class="text-btn" id="hold">자동 확정 멈춤</button>
         </div>
-      </section>
-      <section id="results" hidden>
-        <p class="eyebrow">게임 종료</p>
-        <h1>최종 순위</h1>
-        <p class="lead" id="summary"></p>
-        <div id="ranking" class="panel"></div>
-        <button class="primary" id="restart">다시 플레이</button>
-      </section>
-    </main>
-    <script type="module" src="./app.js"></script>
-  </body>
+      </div>
+
+      <div class="mt-auto" style="display:flex; flex-direction:column; gap:8px;">
+        <button class="btn-primary" id="spinRouletteBtn">🎲 걸린 사람 벌칙 뽑기 (0명)</button>
+        <button class="btn-secondary" id="allSurvivedBtn">모두 성공! 다음 라운드로</button>
+      </div>
+    </section>
+
+    <!-- 4. PENALTY -->
+    <section id="screen-penalty" class="screen">
+      <div class="card" style="background:var(--f45-red-soft); border-color:rgba(227,24,55,0.25); text-align:center; padding:10px;">
+        <strong id="penaltyNotice" style="color:var(--f45-red); font-size:13px;">🚨 벌칙 배정 완료! 설정된 운동 시간 동안 불태우세요</strong>
+      </div>
+
+      <div id="penaltyList" style="display:flex; flex-direction:column; gap:10px; overflow-y:auto; max-height:360px;"></div>
+
+      <div class="card" style="text-align:center;">
+        <span class="label" style="justify-content:center;">벌칙 운동 타이머 (<span id="workoutSecBadge">30</span>초)</span>
+        <div style="font-size:46px; font-weight:900; color:var(--f45-navy); font-variant-numeric:tabular-nums;" id="workoutTimerVal">30</div>
+        <p class="help">각자 타이머가 끝나면 게임에 자동 복귀합니다.</p>
+      </div>
+
+      <div class="mt-auto">
+        <button class="btn-primary" id="completePenaltyBtn">게임 화면으로</button>
+      </div>
+    </section>
+
+    <!-- 5. SUMMARY (생존 순위 + 칼로리/활동량) -->
+    <section id="screen-summary" class="screen">
+      <div class="card" style="background:linear-gradient(135deg, var(--f45-navy), #1C3B73); color:#fff; border:none;">
+        <div style="font-size:12px; font-weight:800; color:#94A3B8;">TOTAL TEAM BURN</div>
+        <div style="display:flex; justify-content:space-between; align-items:flex-end; margin-top:4px;">
+          <div style="font-size:32px; font-weight:900; color:#fff;" id="totalTeamKcal">0 kcal</div>
+          <div style="font-size:12px; font-weight:700; color:#FCA5A5;" id="totalTeamActivity">총 활동량 0 pts</div>
+        </div>
+      </div>
+
+      <div class="card" style="flex:1; overflow-y:auto;">
+        <span class="label">🏆 생존 순위 랭킹표 <span class="hint">안 걸릴수록 상위권!</span></span>
+        <div id="summaryList"></div>
+      </div>
+
+      <div class="mt-auto">
+        <button class="btn-primary" id="restartBtn">새 게임 시작하기</button>
+      </div>
+    </section>
+    <div id="sessionTools" class="session-tools" hidden>
+      <p id="status" class="help" role="status"></p>
+      <div class="tool-buttons">
+        <button class="btn-secondary" id="retry" hidden>다시 연결</button>
+        <button class="text-btn" id="manual" hidden>수동 판정 사용</button>
+        <button class="text-btn" id="viewPenalties" hidden>운동 중인 참가자 보기</button>
+        <button class="text-btn" id="pause" hidden>일시 정지</button>
+        <button class="text-btn" id="end" hidden>게임 종료</button>
+      </div>
+    </div>
+  </main>
+
+  <canvas id="captureCanvas" hidden></canvas>
+  <script type="module" src="./app.js"></script>
+</body>
 </html>

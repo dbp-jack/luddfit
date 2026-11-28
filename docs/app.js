@@ -1,4 +1,6 @@
 import { Game } from "./game.js";
+import { h, render as renderUI } from "./vendor/preact/preact.module.js";
+import { DEFAULT_CONFIG, loadGameConfig } from "./config.js";
 import { LiveScan } from "./live-scan.js";
 import {
   createDetector,
@@ -9,15 +11,15 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const palette = [
-  "#d82e4c",
-  "#3167ce",
-  "#238660",
-  "#a96c0e",
-  "#8844b7",
-  "#9c466c",
-  "#007b89",
-  "#23354e",
+  ["레드", "#E31837"], ["블루", "#1B64F2"], ["그린", "#10B981"],
+  ["옐로우", "#F59E0B"], ["퍼플", "#8B5CF6"], ["핑크", "#EC4899"],
+  ["시안", "#06B6D4"], ["네이비", "#0F2347"],
 ];
+let gameConfig = DEFAULT_CONFIG;
+void loadGameConfig().then(config => { gameConfig = config; }).catch(() => {
+  // 로컬 호스팅과 오프라인 환경에서는 같은 버전의 내장 운동 목록을 사용한다.
+});
+const options = {mode: "hide", roundSeconds: 5, penaltySeconds: 30};
 const poses = {
   arms: "양팔을 머리 위로!",
   squat: "스쿼트 자세를 잡으세요",
@@ -46,20 +48,30 @@ let lastLayout = "",
   modelFailure = false;
 let wakeLock = null,
   wakeRequestPending = false;
-const video = $("video"),
-  shot = $("snapshot");
+const video = $("videoEl"),
+  shot = $("captureCanvas");
 const context = shot.getContext("2d", { willReadFrequently: true });
 const live = new LiveScan();
 let watch = null;
 let finishing = null;
 
-function describeMode() {
-  $("modeRule").textContent = $("mode").value === "hide"
-    ? "3초 동안 숨으세요. 이후 연속으로 포착된 이름은 라운드가 끝날 때까지 남습니다."
-    : "미션 시간 동안 자세를 잡으세요. 시간이 끝날 때의 자세로 판정합니다.";
+let scene = "lobby", detailsOpen = false, shownRound = 0, revealUntil = 0;
+let reelTimer = null, penaltyKey = "";
+function bindChoices(groupId, attribute, option, parse) {
+  const choices = [...$(groupId).querySelectorAll("button")];
+  const select = (choice) => {
+    options[option] = parse(choice.dataset[attribute]);
+    for (const item of choices) {
+      item.classList.toggle("selected", item === choice);
+      item.setAttribute("aria-pressed", String(item === choice));
+    }
+  };
+  for (const item of choices) item.onclick = () => select(item);
+  select(choices.find(item => item.classList.contains("selected")) || choices[0]);
 }
-$("mode").onchange = describeMode;
-describeMode();
+bindChoices("modeGrid", "mode", "mode", value => value.toLowerCase());
+bindChoices("hideTimeOptions", "val", "roundSeconds", Number);
+bindChoices("workoutTimeOptions", "val", "penaltySeconds", Number);
 
 function element(tag, text, cls) {
   const el = document.createElement(tag);
@@ -67,39 +79,54 @@ function element(tag, text, cls) {
   if (cls) el.className = cls;
   return el;
 }
-function button(text, action, cls = "secondary") {
+function button(text, action, cls = "btn-secondary") {
   const el = element("button", text, cls);
   el.type = "button";
   el.onclick = action;
   return el;
 }
 function dot(color) {
-  const el = element("span", undefined, "dot");
-  el.style.setProperty("--color", color);
+  const el = element("span", undefined, "p-dot");
+  el.style.background = color;
   return el;
 }
 function person() {
   const n = people.length;
   return {
     id: "p" + ++nextId,
-    name: "플레이어 " + (n + 1),
-    color: palette[n],
+    name: ["민수", "지연", "철수"][n] ?? "플레이어 " + (n + 1),
+    color: palette[n][1],
     signature: null,
   };
 }
+function showScreen(next) {
+  const changed = scene !== next;
+  scene = next;
+  for (const section of document.querySelectorAll(".screen")) {
+    const active = section.id === "screen-" + next;
+    section.classList.toggle("active", active);
+    section.hidden = !active;
+  }
+  $("sessionTools").hidden = page !== "session";
+  if (changed) window.scrollTo(0, 0);
+}
 function openPage(next) {
   page = next;
-  for (const name of ["lobby", "session", "results"])
-    $(name).hidden = name !== next;
-  window.scrollTo(0, 0);
+  showScreen(next === "session" ? "camera" : next === "results" ? "summary" : "lobby");
+  if (next === "lobby") $("roundBadge").textContent = "LOBBY";
+}
+function colorName(color) {
+  return palette.find(([, hex]) => hex === color)?.[0] || "";
 }
 function renderRoster() {
-  $("roster").replaceChildren();
-  $("count").textContent = people.length + " / 8명";
-  $("add").disabled = people.length >= 8;
+  const roster = $("playerRows");
+  roster.replaceChildren();
+  $("playerCountLabel").textContent = people.length + "명 참여";
+  $("plusPlayerBtn").disabled = people.length >= 8;
+  $("minusPlayerBtn").disabled = people.length <= 2;
   for (const p of people) {
-    const row = element("div", undefined, "row"),
-      field = element("input");
+    const row = element("div", undefined, "player-row");
+    const field = element("input");
     field.value = p.name;
     field.maxLength = 14;
     field.setAttribute("aria-label", "참가자 이름");
@@ -107,44 +134,38 @@ function renderRoster() {
       p.name = field.value;
       field.setCustomValidity("");
     };
-    const color = button(
-      "",
-      () => {
-        p.color = palette[(palette.indexOf(p.color) + 1) % palette.length];
-        renderRoster();
-      },
-      "swatch",
-    );
-    color.style.setProperty("--color", p.color);
-    color.setAttribute("aria-label", p.name + " 표시 색 변경");
-    const remove = button(
-      "삭제",
-      () => {
-        people = people.filter((x) => x !== p);
-        renderRoster();
-      },
-      "remove",
-    );
-    remove.disabled = people.length <= 2;
-    remove.setAttribute("aria-label", p.name + " 삭제");
-    row.append(color, field, remove);
-    $("roster").append(row);
+    const changeColor = () => {
+      const i = palette.findIndex(([, hex]) => hex === p.color);
+      p.color = palette[(i + 1) % palette.length][1];
+      paintColor();
+    };
+    const color = button("", changeColor, "color-dot-btn");
+    const tag = button("", changeColor, "color-name-tag");
+    function paintColor() {
+      color.style.background = tag.style.background = p.color;
+      color.title = "클릭하여 색상 변경";
+      color.setAttribute("aria-label", p.name + " 표시 색 변경");
+      tag.textContent = colorName(p.color);
+    }
+    paintColor();
+    row.append(color, field, tag);
+    roster.append(row);
   }
 }
-for (let i = 0; i < 2; i++) people.push(person());
+for (let i = 0; i < 3; i++) people.push(person());
 renderRoster();
-for (const id of ["roundSeconds", "penaltySeconds"]) {
-  for (const opt of $(id).options) {
-    opt.value = opt.text;
-    opt.text += "초";
-  }
-}
-$("add").onclick = () => {
-  if (people.length < 8) {
-    people.push(person());
-    renderRoster();
-  }
+$("plusPlayerBtn").onclick = () => {
+  if (people.length < 8) { people.push(person()); renderRoster(); }
 };
+$("minusPlayerBtn").onclick = () => {
+  if (people.length > 2) { people.pop(); renderRoster(); }
+};
+function updateStartLabel() {
+  const rounds = Number($("rounds").value);
+  $("startGameBtn").textContent = "🔥 LuddFit 시작 (" + (rounds ? rounds + " 라운드" : "계속 플레이") + ")";
+}
+$("rounds").onchange = updateStartLabel;
+updateStartLabel();
 function cleanCamera() {
   if (watch?.running) {
     live.stop();
@@ -164,6 +185,7 @@ function eraseFrame() {
   shot.width = 1;
   shot.height = 1;
   snapshotReady = false;
+  $("snapshotImg").removeAttribute("src");
 }
 async function keepScreenOn() {
   if (wakeLock || wakeRequestPending || document.hidden || !navigator.wakeLock)
@@ -196,6 +218,7 @@ function releaseScreen() {
 }
 function dispose() {
   sessionId++;
+  stopReel();
   releaseScreen();
   cleanCamera();
   live.dispose();
@@ -272,7 +295,7 @@ async function openModel() {
       return;
     }
     detector = loaded;
-    if (!manual && $("mode").value === "hide") live.prepare();
+    if (!manual && options.mode === "hide") live.prepare();
     modelState = "ready";
     modelFailure = false;
   } catch {
@@ -330,10 +353,12 @@ function enroll(p) {
   render();
 }
 function renderPrep() {
-  $("roundLabel").textContent = "참가자 등록";
-  $("heading").textContent = "카메라 준비";
-  $("instructions").textContent =
-    "휴대폰을 고정하고 게임에 사용할 조명과 위치에서 등록하세요. 영상과 옷 색은 이 기기의 이번 게임에서만 사용합니다.";
+  $("roundBadge").textContent = "READY";
+  $("missionBanner").textContent = manual ? "진행자가 이름을 판정합니다" : "한 사람씩 카메라 앞에 서세요";
+  $("modeRule").textContent = options.mode === "hide"
+    ? "3초 동안 숨으세요. 이후 감시 중 연속으로 포착된 이름은 라운드가 끝날 때까지 남습니다."
+    : "미션 시간 동안 자세를 잡으세요. 시간이 끝날 때의 자세로 판정합니다.";
+  $("cameraHint").textContent = "게임에 사용할 위치와 조명에서 카메라를 고정하세요.";
   $("registrations").replaceChildren();
   for (const p of people) {
     const row = element("div", undefined, "row"),
@@ -351,23 +376,24 @@ function renderPrep() {
   $("enroll").hidden = false;
   $("bench").hidden = true;
   $("end").hidden = true;
-  $("judgment").hidden = true;
-  $("playControls").hidden = true;
-  $("clock").textContent = "";
+  $("pause").hidden = true;
+  $("skipTimerBtn").hidden = true;
+  $("viewPenalties").hidden = true;
+  $("timerNum").textContent = "";
   $("liveMarks").hidden = true;
-  $("cameraTag").textContent = manual ? "수동 판정" : "카메라 등록";
+  $("scanStatus").textContent = manual ? "수동 판정" : "카메라 등록";
   $("start").disabled =
     !manual &&
     !(camState === "ready" && detector && people.every((p) => p.signature));
   $("start").textContent = manual ? "수동 판정으로 게임 시작" : "게임 시작";
 }
-$("prepare").onclick = () => {
+$("startGameBtn").onclick = () => {
   const seen = new Set();
   for (const [i, p] of people.entries()) {
     p.name = p.name.trim();
     const key = p.name.normalize("NFKC").toLocaleLowerCase();
     if (!p.name || seen.has(key)) {
-      const input = $("roster").querySelectorAll("input")[i];
+      const input = $("playerRows").querySelectorAll("input")[i];
       input.setCustomValidity("서로 다른 이름을 입력하세요.");
       input.reportValidity();
       return;
@@ -388,12 +414,20 @@ $("back").onclick = () => {
   dispose();
   game = null;
   openPage("lobby");
-  $("stage").textContent = "게임 설정";
   renderRoster();
 };
-$("switchCamera").onclick = () => {
+$("flipCamBtn").onclick = async () => {
+  const active = game;
+  const resumeAfterSwitch = active && !active.paused &&
+    (active.phase === "ready" || active.phase === "round");
+  if (resumeAfterSwitch) active.pause(now());
   facing = facing === "user" ? "environment" : "user";
-  openCamera();
+  await openCamera();
+  if (resumeAfterSwitch && page === "session" && game === active && active.paused &&
+      !document.hidden && camState === "ready") {
+    active.resume(now());
+    render();
+  }
 };
 $("retry").onclick = () => {
   note = "";
@@ -414,11 +448,14 @@ $("start").onclick = () => {
   if ($("start").disabled) return;
   game = new Game({
     players: people,
-    mode: $("mode").value,
-    roundSeconds: $("roundSeconds").value,
-    penaltySeconds: $("penaltySeconds").value,
+    ...options,
+    config: gameConfig,
     rounds: $("rounds").value,
   });
+  shownRound = 0;
+  detailsOpen = false;
+  revealUntil = 0;
+  penaltyKey = "";
   lastLayout = "";
   lastBench = "";
   lastReview = "";
@@ -581,74 +618,96 @@ function analyzePose() {
   lastReview = "";
 }
 function drawReview() {
-  const key = [game.round, ...game.caughtIds, game.manual].join("|");
+  const key = [game.round, ...game.caughtIds, game.manual, game.paused].join("|");
   if (lastReview === key) return;
   lastReview = key;
   $("evidence").textContent = evidence;
-  $("checks").replaceChildren();
-  for (const p of game.players) {
-    const selected = game.caughtIds.has(p.id),
-      eligible = game.eligibleIds.has(p.id);
-    const b = button(
-      "",
-      () => {
-        game.toggle(p.id);
-        render();
-      },
-      "check",
-    );
-    b.setAttribute("aria-pressed", String(selected));
-    b.disabled = !eligible || game.paused;
-    b.append(
-      dot(p.color),
-      document.createTextNode(
-        p.name + (eligible ? (selected ? " · 벌칙" : "") : " · 운동 중"),
-      ),
-    );
-    $("checks").append(b);
-  }
+  $("judgePromptLabel").textContent = game.mode === "pose"
+    ? "미션 자세를 못 한 사람을 체크하세요" : "걸린 사람을 색상으로 찾아 체크하세요";
+  $("judgeTag").textContent = snapshotReady ? "📸 CAPTURED" : "사진 없음 · 현장 판정";
+  const count = game.caughtIds.size;
+  $("spinRouletteBtn").textContent = "🎲 걸린 사람 벌칙 뽑기 (" + count + "명)";
+  $("spinRouletteBtn").disabled = !count || game.paused;
+  $("allSurvivedBtn").disabled = game.paused;
+  renderUI(game.players.map(p => {
+    const selected = game.caughtIds.has(p.id);
+    const eligible = game.eligibleIds.has(p.id);
+    return h("button", {
+      key: p.id, type: "button", class: "p-select-btn" + (selected ? " caught" : ""),
+      disabled: !eligible || game.paused, "aria-pressed": selected,
+      onClick: () => { game.toggle(p.id); render(); },
+    }, h("span", {class: "p-select-left"}, colorDot(p), p.name),
+    h("small", null, !eligible ? "운동 중" : selected ? "🚨 벌칙" : "통과"));
+  }), $("judgePlayerGrid"));
+}
+function colorDot(p) {
+  return h("span", {class: "p-dot", style: {background: p.color}});
 }
 function drawPlayers(t) {
-  const key = game.players
-    .map(
-      (p) =>
-        p.id +
-        "-" +
-        p.caughtCount +
-        "-" +
-        (p.penalty ? left(p.penalty.endsAt, t) : "r"),
-    )
-    .join("|");
+  const key = game.players.map(p => [p.id, p.caughtCount, p.penalty && left(p.penalty.endsAt, t)].join(":")).join("|");
   if (lastBench === key) return;
   lastBench = key;
-  $("players").replaceChildren();
-  for (const p of game.players) {
-    const row = element("div", undefined, "row"),
-      info = element("div", undefined, "grow");
-    info.append(element("strong", p.name));
-    if (p.penalty) {
-      info.append(
-        element(
-          "small",
-          p.penalty.exercise.name + " · " + p.penalty.exercise.desc,
-        ),
-      );
-      row.append(
-        dot(p.color),
-        info,
-        element("span", left(p.penalty.endsAt, t) + "초", "timer"),
-      );
-    } else {
-      info.append(
-        element("small", "플레이 가능 · 적발 " + p.caughtCount + "회"),
-      );
-      row.append(dot(p.color), info);
-    }
-    $("players").append(row);
-  }
+  renderUI(game.players.map(p => h("div", {class: "row", key: p.id},
+    colorDot(p), h("div", {class: "grow"}, h("strong", null, p.name),
+      h("small", null, p.penalty ? p.penalty.exercise.name + " · " + p.penalty.exercise.desc :
+        "플레이 가능 · 적발 " + p.caughtCount + "회")),
+    p.penalty && h("span", {class: "timer"}, left(p.penalty.endsAt, t) + "초"),
+  )), $("players"));
+}
+function stopReel() {
+  clearInterval(reelTimer);
+  reelTimer = null;
+}
+function noticeAssignments(t) {
+  if (shownRound === game.roundsPlayed) return;
+  shownRound = game.roundsPlayed;
+  stopReel();
+  detailsOpen = false;
+  revealUntil = 0;
+  if (!game.players.some(p => p.penalty?.round === shownRound)) return;
+  revealUntil = t + 1450;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  reelTimer = setInterval(() => {
+    const time = now();
+    if (page !== "session" || !game || scene !== "penalty" || time >= revealUntil - 650) stopReel();
+    if (page === "session" && game && scene === "penalty") drawPenalties(time);
+  }, 80);
+}
+function drawPenalties(t) {
+  const active = game.players.filter(p => p.penalty);
+  if (!active.length) return;
+  const timeLeft = Math.min(...active.map(p => left(p.penalty.endsAt, t)));
+  const tick = reelTimer === null || t >= revealUntil - 650 ? -1 : Math.floor(t / 80);
+  const blocked = ["draining", "waiting"].includes(game.phase);
+  const key = [game.phase, tick, ...active.map(p => p.id + ":" + left(p.penalty.endsAt, t))].join("|");
+  if (penaltyKey === key) return;
+  penaltyKey = key;
+  $("workoutSecBadge").textContent = game.penaltySeconds;
+  renderUI(h("span", null, timeLeft), $("workoutTimerVal"));
+  $("penaltyNotice").textContent = tick >= 0 ? "🎲 벌칙 룰렛이 돌아갑니다!"
+    : game.phase === "draining" ? "마지막 운동이 끝나면 생존 순위가 열립니다."
+    : game.phase === "waiting" ? "전원 운동 중 · 첫 타이머가 끝나면 다음 라운드를 시작합니다."
+    : "🚨 벌칙 배정 완료! 다른 참가자는 다음 라운드를 진행합니다.";
+  $("completePenaltyBtn").textContent = blocked ? "운동 종료 후 자동 진행" : "진행 중인 라운드 보기";
+  $("completePenaltyBtn").disabled = blocked;
+  renderUI(active.map((p, i) => {
+    const entry = p.penalty;
+    const spinning = tick >= 0 && entry.round === shownRound;
+    const ex = spinning ? game.exercises[(tick + i) % game.exercises.length] : entry.exercise;
+    return h("article", {class: "penalty-card", key: p.id},
+      h("div", {class: "penalty-head"}, h("strong", {class: "name-line"}, colorDot(p),
+        p.name + " (" + colorName(p.color) + ")"), h("span", {class: "meta-pill"}, ex.cat)),
+      h("div", {class: "exercise-title"}, ex.name, " ", h("span", {class: "exercise-time"},
+        left(entry.endsAt, t) + "초")),
+      h("div", {class: "ex-meta"}, h("span", {class: "meta-pill kcal"}, "🔥 약 " + ex.kcal + " kcal"),
+        h("span", {class: "meta-pill"}, "⚡ 활동량 +" + ex.pts + " pts")),
+      h("p", {class: "exercise-desc"}, ex.desc),
+    );
+  }), $("penaltyList"));
 }
 function showResults() {
   sessionId++;
+  stopReel();
   releaseScreen();
   cleanCamera();
   live.dispose();
@@ -657,40 +716,25 @@ function showResults() {
   detector?.close();
   detector = null;
   modelState = "off";
-  game.players.forEach((p) => {
-    p.signature = null;
-  });
-  people.forEach((p) => {
-    p.signature = null;
-  });
-  $("stage").textContent = "최종 순위";
-  $("ranking").replaceChildren();
-  const sorted = [...game.players].sort(
-    (a, b) => a.caughtCount - b.caughtCount,
-  );
+  for (const p of [...game.players, ...people]) p.signature = null;
+  $("roundBadge").textContent = "RANKING";
+  $("totalTeamKcal").textContent = game.players.reduce((sum, p) => sum + p.totalKcal, 0) + " kcal";
+  $("totalTeamActivity").textContent = "총 활동량 " + game.players.reduce((sum, p) => sum + p.totalPts, 0) + " pts";
+  const sorted = [...game.players].sort((a, b) => a.caughtCount - b.caughtCount);
   let rank = 1;
-  sorted.forEach((p, i) => {
-    if (i && p.caughtCount !== sorted[i - 1].caughtCount) rank = i + 1;
-    const row = element("div", undefined, "row rank-item"),
-      info = element("div", undefined, "grow");
-    info.append(
-      element("strong", p.name + " · 적발 " + p.caughtCount + "회"),
-      element(
-        "small",
-        p.history.map((e) => e.exercise.name).join(" · ") || "벌칙 없음",
-      ),
+  renderUI(sorted.map((p, index) => {
+    if (index && p.caughtCount !== sorted[index - 1].caughtCount) rank = index + 1;
+    const log = p.history.map(e => e.exercise.name + "(" + e.exercise.kcal + "kcal)").join(", ");
+    return h("div", {class: "rank-item", key: p.id},
+      h("div", {class: "rank-left"}, h("span", {class: "rank-num" + (rank === 1 ? " top1" : ""),
+        "aria-label": rank + "위"}, ["🥇","🥈","🥉"][rank-1] || String(rank)),
+        h("div", null, h("strong", {class: "name-line"}, colorDot(p), p.name),
+          h("div", {class: "rank-log"}, log || "벌칙 없음"))),
+      h("div", {class: "rank-stats"}, h("strong", {class: p.caughtCount ? "status-caught" : "status-clear"},
+        p.caughtCount + "회 적발"),
+        h("div", {class: "rank-energy"}, "🔥 " + p.totalKcal + " kcal · " + p.totalPts + "pts")),
     );
-    info.append(
-      element(
-        "small",
-        "활동 " + p.totalPts + "점 · 예상 " + p.totalKcal + " kcal",
-      ),
-    );
-    row.append(element("span", rank + "위", "rank-number"), dot(p.color), info);
-    $("ranking").append(row);
-  });
-  $("summary").textContent =
-    game.roundsPlayed + "라운드 완료 · 참가자 " + game.players.length + "명";
+  }), $("summaryList"));
   openPage("results");
 }
 function renderGame(t) {
@@ -699,139 +743,106 @@ function renderGame(t) {
     if (game.mode === "hide") void finishHideRound();
     else analyzePose();
   }
-  if (game.phase === "summary") {
-    showResults();
-    return;
-  }
-  const phase = game.phase,
-    ready = phase === "ready",
-    analyzing = phase === "analyzing",
-    reviewing = phase === "review",
-    playing = phase === "round",
-    waiting = phase === "waiting",
-    draining = phase === "draining";
-  const layout = [phase, game.round, game.paused, manual].join("|");
+  if (game.phase === "summary") { showResults(); return; }
+  noticeAssignments(t);
+  const phase = game.phase;
+  const ready = phase === "ready", playing = phase === "round", analyzing = phase === "analyzing";
+  const reviewing = phase === "review", waiting = phase === "waiting", draining = phase === "draining";
+  const exercising = game.players.some(p => p.penalty);
+  if (reviewing || analyzing || !exercising) { detailsOpen = false; revealUntil = 0; }
+  const penalty = exercising && (waiting || draining || detailsOpen || t < revealUntil);
+  showScreen(reviewing ? "judge" : penalty ? "penalty" : "camera");
+  const layout = [phase, game.round, game.paused, manual, scene].join("|");
   if (layout !== lastLayout) {
     lastLayout = layout;
     lastReview = "";
-    if (playing) {
-      snapshotReady = false;
-      evidence = "";
-    }
+    if (ready || playing) { snapshotReady = false; evidence = ""; }
     if (draining && camState !== "off") cleanCamera();
+    $("roundBadge").textContent = "ROUND " + game.round + (game.rounds ? " / " + game.rounds : "");
+    $("missionBanner").textContent = game.paused ? "일시 정지" : ready ? "숨을 준비!"
+      : analyzing ? "포착된 이름 확인 중" : game.mode === "pose" ? poses[game.mission] : "🫥 카메라 밖으로 숨으세요!";
+    $("missionBanner").style.background = game.mode === "pose" ? "#1B64F2" : "#E31837";
+    $("scanStatus").textContent = game.paused ? "PAUSE" : ready ? "READY" : manual ? "수동 판정" :
+      game.mode === "pose" ? "POSE RUSH" : "HIDE MODE";
+    $("cameraHint").textContent = ready ? "0초부터 숨기 감시를 시작합니다"
+      : game.mode === "pose" ? "0초에 자세를 촬영합니다"
+      : manual ? "라운드 종료 후 화면에 보인 이름을 체크하세요" : "연속 포착된 이름은 라운드 끝까지 유지됩니다";
     $("enroll").hidden = true;
     $("bench").hidden = false;
     $("end").hidden = draining;
-    $("roundLabel").textContent =
-      "ROUND " + game.round + (game.rounds ? " / " + game.rounds : "");
-    $("heading").textContent = ready ? "숨을 준비!" : analyzing ? "포착된 이름 확인 중" : playing
-      ? game.mode === "hide"
-        ? "숨기 감시 중"
-        : poses[game.mission]
-      : reviewing
-        ? "촬영 결과"
-        : waiting
-          ? "첫 참가자 복귀 대기"
-          : "마지막 운동 진행 중";
-    $("instructions").textContent = game.paused
-      ? "게임이 일시 정지되었습니다."
-      : ready ? "카운트다운 동안 숨으세요. 0이 되면 감시를 시작합니다."
-      : analyzing ? "라운드 종료 직전에 촬영된 프레임까지 반영합니다."
-      : playing
-        ? (game.mode === "hide" ? (manual ? "카메라에 보인 참가자를 기억해 두었다가 판정에서 체크하세요." : "같은 이름을 연속으로 확인하면 화면 밖으로 나가도 체크가 유지됩니다.") : "시간이 끝나면 자세를 촬영합니다.")
-        : reviewing
-          ? "체크한 이름에 운동을 배정합니다. 이름을 누르면 자동 확정이 멈춥니다."
-          : waiting
-            ? "모두 운동 중입니다. 첫 운동이 끝나면 다음 라운드를 자동으로 시작합니다."
-            : "남은 운동이 끝나면 최종 순위를 표시합니다.";
-    $("stage").textContent = game.paused
-      ? "일시 정지"
-      : reviewing
-        ? "이름 판정"
-        : draining
-          ? "게임 마무리"
-          : "게임 진행";
-    $("judgment").hidden = !reviewing;
-    $("playControls").hidden = draining || analyzing;
+    $("pause").hidden = draining || analyzing;
     $("pause").textContent = game.paused ? "게임 재개" : "일시 정지";
-    $("capture").hidden = !playing || game.paused;
-    $("cameraTag").textContent = reviewing
-      ? snapshotReady
-        ? "촬영 결과"
-        : "수동 판정"
-      : draining
-        ? "운동 타이머"
-        : manual
-          ? "수동 판정"
-          : ready ? "준비 시간" : playing && game.mode === "hide" ? "실시간 감시" : "카메라";
+    $("skipTimerBtn").hidden = !playing || game.paused;
+    if (reviewing) {
+      const image = $("snapshotImg");
+      if (snapshotReady && !image.hasAttribute("src")) image.src = shot.toDataURL("image/jpeg", .85);
+      image.hidden = !snapshotReady;
+    } else $("snapshotImg").removeAttribute("src");
   }
-  const remaining = game.deadline === null ? "" : left(game.deadline, t);
-  $("clock").textContent = ready || playing || waiting || draining ? remaining : "";
+  $("viewPenalties").hidden = !exercising || reviewing || analyzing || penalty;
+  if (penalty) drawPenalties(t);
+  let remaining = game.deadline === null ? "" : left(game.deadline, t);
+  if (game.paused && game.remainingOnPause !== null) remaining = Math.ceil(game.remainingOnPause / 1000);
+  $("timerNum").textContent = ready || playing ? remaining : "";
   drawLiveMarks();
   if (reviewing) {
     drawReview();
     $("hold").hidden = game.manual || game.paused;
-    $("confirm").disabled = game.paused;
-    $("reviewClock").textContent = game.paused
-      ? "일시 정지"
-      : game.manual
-        ? "직접 확정"
-        : remaining + "초 후 자동 확정";
+    $("reviewClock").textContent = game.paused ? "일시 정지" : game.manual ? "직접 확정" : remaining + "초 후 자동 확정";
   }
   drawPlayers(t);
 }
 function render() {
   if (page !== "session") return;
-  const t = now();
   if (game) {
-    renderGame(t);
+    renderGame(now());
     if (page !== "session") return;
   } else {
+    showScreen("camera");
     renderPrep();
-    $("stage").textContent = "카메라 준비";
   }
-  const review = game?.phase === "review",
-    draining = game?.phase === "draining";
-  shot.hidden = !(review && snapshotReady);
-  video.hidden = review || draining || camState !== "ready";
-  const frameMessage = $("frameMessage");
-  frameMessage.hidden = !video.hidden || !shot.hidden;
-  frameMessage.textContent = draining
-    ? "운동이 끝나면 순위가 열립니다"
-    : manual
-      ? "진행자가 이름을 체크합니다"
-      : camState === "pending"
-        ? "카메라 권한을 선택하세요"
-        : "카메라 영상이 없습니다";
-  $("cameraControls").hidden = Boolean(game) && (!game.paused || draining);
-  $("switchCamera").hidden = Boolean(game) || camState !== "ready";
-  $("retry").hidden =
-    camState !== "error" && modelState !== "error" && !game?.paused;
+  video.hidden = camState !== "ready";
+  const message = $("frameMessage");
+  message.hidden = !video.hidden;
+  message.textContent = manual ? "수동 판정 모드" : camState === "pending" ? "카메라 권한을 선택하세요" : "카메라 영상이 없습니다";
+  const recovery = !game || game.paused;
+  $("flipCamBtn").hidden = camState !== "ready";
+  $("retry").hidden = !recovery || (camState !== "error" && modelState !== "error" && !game?.paused);
   $("manual").textContent = manual ? "자동 판정 사용" : "수동 판정 사용";
-  $("manual").hidden =
-    Boolean(game) && manual && !game.players.every((p) => p.signature);
-  $("status").textContent =
-    note ||
-    (!game && modelState === "loading" && !manual
-      ? "기기에서 인식 모델을 준비하고 있습니다."
-      : modelFailure
-        ? "이번 판정은 직접 확인해 주세요."
-        : "");
+  $("manual").hidden = !recovery || Boolean(game && manual && !game.players.every(p => p.signature));
+  $("status").textContent = note || (!game && modelState === "loading" && !manual
+    ? "기기에서 인식 모델을 준비하고 있습니다." : modelFailure ? "이번 판정은 직접 확인해 주세요." : "");
 }
 function advance() {
   if (!game || page !== "session") return;
   game.tick(now());
   render();
 }
-$("confirm").onclick = () => {
+$("spinRouletteBtn").onclick = () => {
   game.confirm(now());
+  render();
+};
+$("allSurvivedBtn").onclick = () => {
+  // 진행자가 사진과 현장을 보고 모두 성공한 것으로 판정을 바로잡을 수 있다.
+  for (const id of [...game.caughtIds]) game.toggle(id);
+  game.confirm(now());
+  render();
+};
+$("viewPenalties").onclick = () => {
+  detailsOpen = true;
+  render();
+};
+$("completePenaltyBtn").onclick = () => {
+  detailsOpen = false;
+  revealUntil = 0;
+  stopReel();
   render();
 };
 $("hold").onclick = () => {
   game.holdReview();
   render();
 };
-$("capture").onclick = () => {
+$("skipTimerBtn").onclick = () => {
   game.capture(now());
   render();
 };
@@ -851,12 +862,11 @@ $("end").onclick = () => {
   game.finish(now());
   render();
 };
-$("restart").onclick = () => {
+$("restartBtn").onclick = () => {
   dispose();
   game = null;
   note = "";
   openPage("lobby");
-  $("stage").textContent = "게임 설정";
   renderRoster();
 };
 document.addEventListener("visibilitychange", () => {
