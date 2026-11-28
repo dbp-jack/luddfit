@@ -25,148 +25,6 @@ function boundingBox(points) {
   };
 }
 
-const linearRGB = Array.from({ length: 256 }, (_, i) => {
-  const s = i / 255;
-  return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-});
-const labCurve = (n) =>
-  n > 216 / 24389 ? Math.cbrt(n) : n * (841 / 108) + 4 / 29;
-
-function labPixel(r, g, b) {
-  r = linearRGB[r];
-  g = linearRGB[g];
-  b = linearRGB[b];
-  const x = labCurve((0.4124564 * r + 0.3575761 * g + 0.1804375 * b) / 0.95047);
-  const y = labCurve(0.2126729 * r + 0.7151522 * g + 0.072175 * b);
-  const z = labCurve((0.0193339 * r + 0.119192 * g + 0.9503041 * b) / 1.08883);
-  return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
-}
-
-function shirtSignature(points, pixels) {
-  const anchors = [11, 12, 23, 24].map((index) => points[index]);
-  if (!anchors.every((p) => visible(p, 0.45))) return null;
-  const { width, height, data } = pixels;
-  const [ls, rs, lh, rh] = anchors.map((p) => ({
-    x: p.x * width,
-    y: p.y * height,
-  }));
-  const shoulder = { x: (ls.x + rs.x) / 2, y: (ls.y + rs.y) / 2 };
-  const dx = (lh.x + rh.x) / 2 - shoulder.x,
-    dy = (lh.y + rh.y) / 2 - shoulder.y;
-  const length = Math.hypot(dx, dy);
-  if (length < 16) return null;
-  const nx = -dy / length,
-    ny = dx / length;
-  const span = (a, b) => Math.abs((a.x - b.x) * nx + (a.y - b.y) * ny);
-  const shoulders = span(ls, rs),
-    hips = span(lh, rh);
-  // Project only reliably observed arms onto the image. A bent arm crossing
-  // the chest can otherwise dominate the color of a side-view sleeveless top.
-  const arms = [[11, 13, 0.14], [12, 14, 0.14], [13, 15, 0.11], [14, 16, 0.11]]
-    .filter(([a, b]) => visible(points[a], 0.45) && visible(points[b], 0.45))
-    .map(([a, b, radius]) => {
-      const x = points[a].x * width, y = points[a].y * height;
-      const dx = points[b].x * width - x, dy = points[b].y * height - y;
-      return { x, y, dx, dy, norm: dx*dx + dy*dy, radius: radius*length };
-    });
-  const bands = [];
-  for (const center of [0.26, 0.36, 0.46, 0.56, 0.66, 0.74]) {
-    const colors = [];
-    for (const offset of [-0.04, 0, 0.04]) {
-      const t = center + offset;
-      const radius = Math.max(length * 0.20, (shoulders * (1 - t) + hips * t) * 0.24);
-      for (const col of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) {
-        const x = Math.round(shoulder.x + dx*t + nx*radius*col);
-        const y = Math.round(shoulder.y + dy*t + ny*radius*col);
-        if (x < 0 || x >= width || y < 0 || y >= height) continue;
-        if (arms.some(arm => {
-          const px = x - arm.x, py = y - arm.y;
-          const t = arm.norm ? clamp((px*arm.dx + py*arm.dy)/arm.norm) : 0;
-          return Math.hypot(px - t*arm.dx, py - t*arm.dy) < arm.radius;
-        })) continue;
-        const i = (y*width + x)*4;
-        colors.push(labPixel(data[i], data[i + 1], data[i + 2]));
-      }
-    }
-    if (colors.length >= 10) {
-      const median = [0, 1, 2].map(k => {
-        const sorted = colors.map(color => color[k]).sort((a, b) => a-b);
-        return sorted[Math.floor(sorted.length / 2)];
-      });
-      bands.push({ center: median, colors });
-    }
-  }
-
-  // Find a recurring color across distinct heights. A waistband, exposed
-  // midriff, logo or remaining elbow in a single band is insufficient.
-  let strongest = [];
-  for (const band of bands) {
-    const support = bands.filter(other => colorDistance(band.center, other.center) <= 13);
-    if (support.length > strongest.length) strongest = support;
-  }
-  if (strongest.length < 2) return null;
-  const samples = strongest.flatMap(band => band.colors.filter(c => colorDistance(c, band.center) <= 13));
-  if (samples.length < 12) return null;
-  samples.sort((a, b) => a[0] - b[0]);
-  return [0.25, 0.50, 0.75].map(q => samples[Math.floor((samples.length - 1)*q)]);
-}
-
-function colorDistance(a, b) {
-  return Math.hypot(0.72*(a[0]-b[0]), a[1]-b[1], a[2]-b[2]);
-}
-
-// Distances are in CIELAB units. Lightness gets a lower weight to tolerate shadows.
-function shirtDistance(a, b) {
-  if (!a || !b) return Infinity;
-  return (
-    a.reduce(
-      (total, v, i) =>
-        total +
-        colorDistance(v, b[i]),
-      0,
-    ) / a.length
-  );
-}
-
-export function similarSignature(a, b) {
-  return shirtDistance(a, b) < 11;
-}
-
-export function identify(bodies, players) {
-  const identities = bodies.map(() => null);
-  const enrolled = players.filter((player) => player.signature);
-  const claims = new Map();
-  bodies.forEach((body, index) => {
-    if (!body.signature || !enrolled.length) return;
-    const scores = enrolled
-      .map((player) => ({
-        player,
-        cost: shirtDistance(body.signature, player.signature),
-      }))
-      .sort((a, b) => a.cost - b.cost);
-    const first = scores[0],
-      second = scores[1];
-    if (first.cost > 18) return;
-    if (
-      second &&
-      (second.cost - first.cost < 7 ||
-        first.cost > second.cost * 0.72 ||
-        similarSignature(first.player.signature, second.player.signature))
-    )
-      return;
-    const group = claims.get(first.player.id) || [];
-    group.push({ index, cost: first.cost });
-    claims.set(first.player.id, group);
-  });
-  for (const [id, group] of claims) {
-    group.sort((a, b) => a.cost - b.cost);
-    if (group.length === 1 || group[1].cost - group[0].cost >= 8) {
-      identities[group[0].index] = id;
-    }
-  }
-  return identities;
-}
-
 function jointAngle(a, b, c) {
   const u = [a.x - b.x, a.y - b.y, (a.z ?? 0) - (b.z ?? 0)];
   const v = [c.x - b.x, c.y - b.y, (c.z ?? 0) - (b.z ?? 0)];
@@ -229,6 +87,15 @@ export function posePass(body, mission) {
   const hipAngle = jointAngle(metric[0], metric[1], metric[2]);
   if (!Number.isFinite(kneeAngle) || !Number.isFinite(hipAngle)) return null;
   if (mission === "squat") {
+    // A front-facing straight leg can acquire a spurious bend in the model's
+    // estimated depth. Check both real image projections, while retaining a
+    // clearly folded knee in depth when the squat points toward the camera.
+    const straightInImage = sides.filter(s => s.score).every(s => {
+      const [s1, h, k, a] = s.ids.map(i => ({ x: points[i].x * body.aspect, y: points[i].y }));
+      return jointAngle(h, k, a) > 165 && jointAngle(s1, h, k) > 150 &&
+        k.y - h.y > 0.30 * Math.hypot(s1.x - h.x, s1.y - h.y);
+    });
+    if (straightInImage && kneeAngle > 115) return false;
     // A lunge can look just like a squat on its front leg. Use the far leg
     // when visible, without requiring a side-on player's hidden ankle.
     const other = 1 - side.offset;
@@ -284,9 +151,7 @@ function sameBody(a, b) {
   const scale = Math.min(size(a), size(b));
   distances.sort((x, y) => x - y);
   const median = distances[Math.floor(distances.length / 2)];
-  const colorsDiffer =
-    a.signature && b.signature && shirtDistance(a.signature, b.signature) > 22;
-  return median < scale * (colorsDiffer ? 0.055 : 0.13);
+  return median < scale * 0.11;
 }
 
 function overlapTiles(width, height) {
@@ -336,7 +201,6 @@ export async function createDetector() {
       const { width, height } = canvas;
       if (!width || !height) throw new Error("촬영된 화면이 없습니다.");
       const bodies = [];
-      let pixels;
       function collect(input, tile) {
         const result = model.detect(input);
         try {
@@ -344,12 +208,8 @@ export async function createDetector() {
             const landmarks = framePoints(points, tile, width, height);
             const box = boundingBox(landmarks);
             if (!box) return;
-            pixels ??= canvas
-              .getContext("2d")
-              .getImageData(0, 0, width, height);
             const body = {
               box,
-              signature: shirtSignature(landmarks, pixels),
               landmarks,
               worldLandmarks: result.worldLandmarks[i],
               aspect: width / height,
@@ -359,8 +219,9 @@ export async function createDetector() {
             );
             if (duplicate < 0) {
               bodies.push(body);
-            } else if (!bodies[duplicate].signature && body.signature) {
-              bodies[duplicate] = body;
+            } else {
+              const jointCount = b => b.landmarks.filter(p => visible(p)).length;
+              if (jointCount(body) > jointCount(bodies[duplicate]) + 3) bodies[duplicate] = body;
             }
           });
         } finally {
@@ -369,8 +230,7 @@ export async function createDetector() {
       }
       collect(canvas, null);
       // A still frame gets at most two extra passes. The overlap lets a person
-      // near the seam be seen whole. Both passes sample shirt pixels in the
-      // original frame at its original resolution.
+      // near the seam be seen whole. All landmarks are mapped to the original frame.
       for (const tile of overlapTiles(width, height)) {
         if (bodies.length >= 8) break;
         const scale = Math.min(1, 640 / Math.max(tile.w, tile.h));

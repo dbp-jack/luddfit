@@ -61,6 +61,9 @@ export class Game {
     this.watchEndedAt = null;
     this.paused = false;
     this.manual = false;
+    this.unknownCount = 0;
+    this.unknownEligibleIds = new Set();
+    this.identifiedUnknownIds = new Set();
     this.remainingOnPause = null;
   }
 
@@ -71,6 +74,9 @@ export class Game {
   beginRound(now) {
     this.phase = this.mode === "hide" ? "ready" : "round";
     this.round++;
+    this.unknownCount = 0;
+    this.unknownEligibleIds.clear();
+    this.identifiedUnknownIds.clear();
     this.mission = chooseExcept(MISSIONS, this.mission);
     this.refreshEligible(now);
     this.caughtIds.clear();
@@ -164,16 +170,28 @@ export class Game {
     this.deadline = null;
   }
 
-  review(caughtIds, now, { manual = false } = {}) {
+  review(caughtIds, now, { manual = false, unknownCount = 0, unknownEligibleIds = [] } = {}) {
     if (this.phase !== "analyzing") return;
     this.caughtIds = new Set(
       [...this.latchedIds, ...caughtIds].filter((id) => this.eligibleIds.has(id)),
     );
     this.phase = "review";
-    this.manual = manual;
-    const duration = manual ? null : this.reviewSeconds * 1000;
+    this.unknownCount = Math.max(0, Math.min(this.players.length, unknownCount));
+    this.unknownEligibleIds = new Set(unknownEligibleIds);
+    this.manual = manual || this.unknownCount > 0;
+    this.confirmAfterIdentity = !manual;
+    const duration = this.manual ? null : this.reviewSeconds * 1000;
     if (this.paused) this.remainingOnPause = duration;
-    this.deadline = this.paused || manual ? null : now + duration;
+    this.deadline = this.paused || this.manual ? null : now + duration;
+  }
+
+  identifyCapture(id, now) {
+    if (this.phase !== "review" || this.paused || !this.unknownCount ||
+        this.identifiedUnknownIds.has(id) || !this.players.some(p => p.id === id)) return;
+    this.identifiedUnknownIds.add(id);
+    if (this.eligibleIds.has(id) && this.unknownEligibleIds.has(id)) this.caughtIds.add(id);
+    this.unknownCount--;
+    if (!this.unknownCount && this.confirmAfterIdentity) this.confirm(now);
   }
 
   holdReview() {
@@ -190,8 +208,10 @@ export class Game {
     else this.caughtIds.add(id);
   }
 
-  confirm(now) {
-    if (this.phase !== "review" || this.paused) return;
+  confirm(now, { allSurvived = false } = {}) {
+    if (this.phase !== "review" || this.paused || (this.unknownCount && !allSurvived)) return;
+    if (allSurvived) this.caughtIds.clear();
+    this.unknownCount = 0;
     this.releaseFinishedPenalties(now);
     for (const player of this.players) {
       if (!this.caughtIds.has(player.id)) continue;
@@ -256,7 +276,7 @@ export class Game {
     this.paused = false;
     if (this.remainingOnPause !== null)
       this.deadline = now + this.remainingOnPause;
-    if (this.phase === "round" || this.phase === "analyzing")
+    if (this.phase === "round")
       this.watchStartedAt = now;
     this.remainingOnPause = null;
     this.tick(now);

@@ -17,7 +17,12 @@
         </div>
         <span class="brand-sub">HIDE OR POSE</span>
       </div>
-      <div class="round-pill" id="roundBadge">LOBBY</div>
+      <div class="round-control">
+        <div class="round-pill" id="roundBadge">LOBBY</div>
+        <select id="rounds" aria-label="라운드 수 설정" title="라운드 수 설정">
+          <option value="3">3라운드</option><option value="5">5라운드</option><option value="0">계속 플레이</option>
+        </select>
+      </div>
     </div>
 
     <!-- 1. LOBBY -->
@@ -32,14 +37,14 @@
           </button>
           <button class="mode-btn" data-mode="POSE">
             <span class="mode-title">⚡ 자세 미션 모드</span>
-            <span class="mode-desc">제시된 자세 늦게 하면 벌칙!</span>
+            <span class="mode-desc">만세 · 스쿼트 · 플랭크</span>
           </button>
         </div>
       </div>
 
       <!-- 인원수 & 닉네임 + 색깔 지정 -->
       <div class="card">
-        <span class="label">참여 인원 & 색상 지정 <span class="hint">색상 점 클릭 시 변경</span></span>
+        <span class="label">참여 인원 &amp; 이름표 <span class="hint">색상 점은 이름표 표시용</span></span>
         <div class="stepper">
           <button class="step-btn" id="minusPlayerBtn" aria-label="참가자 한 명 줄이기">-</button>
           <span class="step-val" id="playerCountLabel">3명 참여</span>
@@ -77,6 +82,7 @@
       <div class="cam-wrapper">
         <div class="sim-fallback" id="frameMessage" hidden></div>
         <video id="videoEl" autoplay playsinline muted></video>
+        <div id="nameTags" aria-label="카메라 참가자 이름표"></div>
         <div class="cam-overlay">
           <div class="cam-top">
             <div class="rec-badge"><span class="rec-dot"></span> <span id="scanStatus">READY</span></div>
@@ -93,15 +99,10 @@
       </div>
       <p id="liveMarks" class="live-marks" role="status" hidden></p>
       <div id="enroll" class="card" hidden>
-        <span class="label">이름과 옷 색 등록</span>
-        <p class="help">휴대폰을 고정한 뒤, 한 명씩 카메라 앞에 서서 자기 이름의 등록 버튼을 누르세요. 영상과 옷 색은 이 기기에서만 처리합니다.</p>
-        <div id="registrations"></div>
-        <div class="round-setting">
-          <label for="rounds">라운드 수</label>
-          <select id="rounds"><option value="3">3라운드</option><option value="5">5라운드</option><option value="0">계속 플레이</option></select>
-        </div>
+        <span class="label">입력한 이름 순서대로 왼쪽부터 서 주세요</span>
+        <p id="lineupStatus" class="help" role="status">모두 화면에 잡히면 게임이 시작됩니다.</p>
         <p id="modeRule" class="help"></p>
-        <button class="btn-primary" id="start" disabled>게임 시작</button>
+        <button class="btn-primary" id="start" hidden>수동 판정으로 시작</button>
         <button class="text-btn full" id="back">설정으로 돌아가기</button>
       </div>
       <button class="btn-secondary" id="skipTimerBtn">⚡ 즉시 촬영 &amp; 판정 화면 보기</button>
@@ -119,7 +120,7 @@
       </div>
 
       <div class="card">
-        <span class="label" id="judgePromptLabel">걸린 사람을 색상으로 찾아 체크하세요</span>
+        <span class="label" id="judgePromptLabel">벌칙 받을 이름을 확인하세요</span>
         <div class="player-select-grid" id="judgePlayerGrid"></div>
         <p id="evidence" class="help evidence"></p>
         <div class="review-time">

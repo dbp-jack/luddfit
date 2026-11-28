@@ -400,7 +400,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
   outline-offset: 2px;
 }
 .player-row input { min-width: 0; }
-.color-name-tag { border-radius: 999px; }
+.color-name-tag { border-radius: 999px; cursor: default; }
 .full { width: 100%; }
 .help, .review-time {
   color: var(--muted);
@@ -420,23 +420,38 @@ button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-v
 .row:last-child { border-bottom: none; }
 .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .row small { display: block; color: var(--muted); font-size: 11px; }
-#registrations button { padding: 8px 10px; }
 #enroll #start, #modeRule { margin-top: 10px; }
-.round-setting, .review-time, .penalty-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+.review-time, .penalty-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.round-control { position: relative; }
+#rounds { display: none; }
+.phone-frame:has(#screen-lobby.active) #rounds {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
 }
-.round-setting { margin-top: 8px; font-weight: 800; font-size: 12px; }
-.round-setting select {
-  color: var(--f45-navy);
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font: inherit;
-  padding: 5px;
+.round-control:focus-within { outline: 2px solid var(--f45-blue); border-radius: 99px; }
+.phone-frame:has(#screen-lobby.active) #roundBadge::after { content: " ▾"; font-size: 9px; }
+#nameTags { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.name-tag {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  max-width: 40%;
+  padding: 3px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  border: 2px solid var(--player-color, #94a3b8);
+  border-radius: 999px;
+  background: rgba(15, 35, 71, .88);
+  color: white;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.25;
 }
+.name-tag.unknown { border-style: dashed; }
 .text-btn {
   padding: 8px;
   background: transparent;
