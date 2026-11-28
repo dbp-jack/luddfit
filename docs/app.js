@@ -23,7 +23,7 @@ const options = {mode: "hide", roundSeconds: 5, penaltySeconds: 30};
 const poses = {
   arms: "양팔을 머리 위로!",
   squat: "스쿼트 자세를 잡으세요",
-  plank: "옆으로 서서 플랭크!",
+  plank: "카메라에 옆모습이 보이게 플랭크!",
 };
 const now = () => performance.now();
 const left = (end, t) => Math.max(0, Math.ceil((end - t) / 1000));
@@ -46,6 +46,7 @@ let lastLayout = "",
   lastBench = "",
   lastReview = "",
   modelFailure = false;
+let pendingPoseIds = new Set();
 let wakeLock = null,
   wakeRequestPending = false;
 const video = $("videoEl"),
@@ -553,7 +554,8 @@ async function finishHideRound() {
 }
 function analyzePose() {
   const caught = new Set();
-  let requireManual = manual;
+  pendingPoseIds = new Set(game.eligibleIds);
+  let requireManual = true;
   snapshotReady = grab();
   evidence = "사진과 실제 참가자를 보고 이름을 체크하세요.";
   if (!snapshotReady) {
@@ -572,7 +574,7 @@ function analyzePose() {
         const p = game.players.find((player) => player.id === names[i]);
         if (!p) {
           unknown++;
-          annotate(body, "이름 확인", "#555d69");
+          annotate(body, "이름 확인 필요", "#555d69");
           return;
         }
         const eligible = game.eligibleIds.has(p.id);
@@ -581,21 +583,29 @@ function analyzePose() {
         if (!eligible) tag += " · 운동 중";
         else {
           const pass = posePass(body, game.mission);
+          if (pass === true || pass === false) pendingPoseIds.delete(p.id);
           if (pass === false) {
             caught.add(p.id);
             tag += " · 미션 실패";
           }
           if (pass === null) {
             unclear++;
-            tag += " · 자세 확인";
+            tag += " · 자세 확인 필요";
           }
           if (pass === true) tag += " · 성공";
         }
         annotate(body, tag, p.color);
       });
-      if (game.mode === "pose" && !unknown) {
-        for (const id of game.eligibleIds) if (!seen.has(id)) caught.add(id);
+      const canJudgeAbsence = bodies.length > 0 && unknown === 0;
+      if (canJudgeAbsence) {
+        for (const id of game.eligibleIds) {
+          if (!seen.has(id)) {
+            caught.add(id);
+            pendingPoseIds.delete(id);
+          }
+        }
       }
+      requireManual = unknown > 0 || pendingPoseIds.size > 0;
       evidence =
         "사람 " + bodies.length + "명 감지 · 이름 " + seen.size + "명 확인.";
       if (unknown || unclear)
@@ -604,10 +614,14 @@ function analyzePose() {
           unknown +
           "명, 자세 확인 필요 " +
           unclear +
-          "명. 체크를 수정할 수 있습니다.";
-      if (game.mode === "pose" && !unknown)
+          "명.";
+      if (canJudgeAbsence)
         evidence += " 화면에 없는 참가자도 벌칙 대상입니다.";
+      if (requireManual)
+        evidence += " 진행자가 사진과 이름을 확인한 뒤 벌칙 대상을 체크하고 확정하세요.";
     } catch {
+      caught.clear();
+      pendingPoseIds = new Set(game.eligibleIds);
       modelFailure = true;
       requireManual = true;
       evidence =
@@ -618,7 +632,7 @@ function analyzePose() {
   lastReview = "";
 }
 function drawReview() {
-  const key = [game.round, ...game.caughtIds, game.manual, game.paused].join("|");
+  const key = [game.round, ...game.caughtIds, game.manual, game.paused, pendingPoseIds.size].join("|");
   if (lastReview === key) return;
   lastReview = key;
   $("evidence").textContent = evidence;
@@ -632,12 +646,17 @@ function drawReview() {
   renderUI(game.players.map(p => {
     const selected = game.caughtIds.has(p.id);
     const eligible = game.eligibleIds.has(p.id);
+    const pending = game.mode === "pose" && pendingPoseIds.has(p.id);
     return h("button", {
       key: p.id, type: "button", class: "p-select-btn" + (selected ? " caught" : ""),
       disabled: !eligible || game.paused, "aria-pressed": selected,
-      onClick: () => { game.toggle(p.id); render(); },
+      onClick: () => {
+        if (game.mode === "pose") pendingPoseIds.delete(p.id);
+        game.toggle(p.id);
+        render();
+      },
     }, h("span", {class: "p-select-left"}, colorDot(p), p.name),
-    h("small", null, !eligible ? "운동 중" : selected ? "🚨 벌칙" : "통과"));
+    h("small", null, !eligible ? "운동 중" : pending ? "확인 필요" : selected ? "🚨 벌칙" : "통과"));
   }), $("judgePlayerGrid"));
 }
 function colorDot(p) {

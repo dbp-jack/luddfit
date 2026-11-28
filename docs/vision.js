@@ -60,34 +60,59 @@ function shirtSignature(points, pixels) {
   const span = (a, b) => Math.abs((a.x - b.x) * nx + (a.y - b.y) * ny);
   const shoulders = span(ls, rs),
     hips = span(lh, rh);
+  // Project only reliably observed arms onto the image. A bent arm crossing
+  // the chest can otherwise dominate the color of a side-view sleeveless top.
+  const arms = [[11, 13, 0.14], [12, 14, 0.14], [13, 15, 0.11], [14, 16, 0.11]]
+    .filter(([a, b]) => visible(points[a], 0.45) && visible(points[b], 0.45))
+    .map(([a, b, radius]) => {
+      const x = points[a].x * width, y = points[a].y * height;
+      const dx = points[b].x * width - x, dy = points[b].y * height - y;
+      return { x, y, dx, dy, norm: dx*dx + dy*dy, radius: radius*length };
+    });
   const bands = [];
-  // Keep samples inside the shirt. A narrow strip also works for side-on poses.
-  for (const center of [0.29, 0.48, 0.67]) {
-    const channels = [[], [], []];
-    for (const offset of [-0.045, 0, 0.045]) {
+  for (const center of [0.26, 0.36, 0.46, 0.56, 0.66, 0.74]) {
+    const colors = [];
+    for (const offset of [-0.04, 0, 0.04]) {
       const t = center + offset;
-      const radius = Math.max(
-        length * 0.07,
-        (shoulders * (1 - t) + hips * t) * 0.24,
-      );
-      for (const col of [-1, -0.67, -0.33, 0, 0.33, 0.67, 1]) {
-        const x = Math.round(shoulder.x + dx * t + nx * radius * col);
-        const y = Math.round(shoulder.y + dy * t + ny * radius * col);
+      const radius = Math.max(length * 0.20, (shoulders * (1 - t) + hips * t) * 0.24);
+      for (const col of [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1]) {
+        const x = Math.round(shoulder.x + dx*t + nx*radius*col);
+        const y = Math.round(shoulder.y + dy*t + ny*radius*col);
         if (x < 0 || x >= width || y < 0 || y >= height) continue;
-        const idx = (y * width + x) * 4;
-        const color = labPixel(data[idx], data[idx + 1], data[idx + 2]);
-        color.forEach((v, k) => channels[k].push(v));
+        if (arms.some(arm => {
+          const px = x - arm.x, py = y - arm.y;
+          const t = arm.norm ? clamp((px*arm.dx + py*arm.dy)/arm.norm) : 0;
+          return Math.hypot(px - t*arm.dx, py - t*arm.dy) < arm.radius;
+        })) continue;
+        const i = (y*width + x)*4;
+        colors.push(labPixel(data[i], data[i + 1], data[i + 2]));
       }
     }
-    if (channels[0].length < 15) return null;
-    bands.push(
-      channels.map((values) => {
-        values.sort((a, b) => a - b);
-        return values[Math.floor(values.length / 2)];
-      }),
-    );
+    if (colors.length >= 10) {
+      const median = [0, 1, 2].map(k => {
+        const sorted = colors.map(color => color[k]).sort((a, b) => a-b);
+        return sorted[Math.floor(sorted.length / 2)];
+      });
+      bands.push({ center: median, colors });
+    }
   }
-  return bands;
+
+  // Find a recurring color across distinct heights. A waistband, exposed
+  // midriff, logo or remaining elbow in a single band is insufficient.
+  let strongest = [];
+  for (const band of bands) {
+    const support = bands.filter(other => colorDistance(band.center, other.center) <= 13);
+    if (support.length > strongest.length) strongest = support;
+  }
+  if (strongest.length < 2) return null;
+  const samples = strongest.flatMap(band => band.colors.filter(c => colorDistance(c, band.center) <= 13));
+  if (samples.length < 12) return null;
+  samples.sort((a, b) => a[0] - b[0]);
+  return [0.25, 0.50, 0.75].map(q => samples[Math.floor((samples.length - 1)*q)]);
+}
+
+function colorDistance(a, b) {
+  return Math.hypot(0.72*(a[0]-b[0]), a[1]-b[1], a[2]-b[2]);
 }
 
 // Distances are in CIELAB units. Lightness gets a lower weight to tolerate shadows.
@@ -97,7 +122,7 @@ function shirtDistance(a, b) {
     a.reduce(
       (total, v, i) =>
         total +
-        Math.hypot(0.72 * (v[0] - b[i][0]), v[1] - b[i][1], v[2] - b[i][2]),
+        colorDistance(v, b[i]),
       0,
     ) / a.length
   );
@@ -155,19 +180,27 @@ export function posePass(body, mission) {
   const points = body.landmarks;
   if (!points) return null;
   if (mission === "arms") {
-    const joints = [11, 12, 13, 14, 15, 16];
-    if (!joints.every((i) => visible(points[i]))) return null;
-    // Use body-scaled margins to prevent level arms being counted as raised.
+    if (!visible(points[11]) || !visible(points[12])) return null;
     const span = Math.hypot(
       (points[11].x - points[12].x) * body.aspect,
       points[11].y - points[12].y,
     );
     const margin = Math.max(0.015, 0.25 * span);
-    return [0, 1].every(
-      (side) =>
-        points[15 + side].y < points[11 + side].y - margin &&
-        points[13 + side].y < points[11 + side].y + margin * 0.4,
-    );
+    let bothClear = true;
+    for (const side of [0, 1]) {
+      const shoulder = points[11 + side], elbow = points[13 + side], wrist = points[15 + side];
+      if (visible(elbow) && elbow.y > shoulder.y + margin * 0.4) return false;
+      if (!visible(elbow) || !visible(wrist, 0.45)) {
+        bothClear = false;
+        continue;
+      }
+      const upperArm = Math.hypot((shoulder.x - elbow.x) * body.aspect, shoulder.y - elbow.y);
+      // Hands folded behind the head lift the elbows but barely lift the wrists above them.
+      if (wrist.y >= shoulder.y - margin || elbow.y - wrist.y < upperArm * 0.2) return false;
+      if (visible(points[0]) && wrist.y >= points[0].y) return false;
+      if (!visible(wrist)) bothClear = false;
+    }
+    return bothClear ? true : null;
   }
   if (mission !== "squat" && mission !== "plank") return null;
   const sides = [0, 1]
@@ -196,6 +229,22 @@ export function posePass(body, mission) {
   const hipAngle = jointAngle(metric[0], metric[1], metric[2]);
   if (!Number.isFinite(kneeAngle) || !Number.isFinite(hipAngle)) return null;
   if (mission === "squat") {
+    // A lunge can look just like a squat on its front leg. Use the far leg
+    // when visible, without requiring a side-on player's hidden ankle.
+    const other = 1 - side.offset;
+    const farHip = points[23 + other], farKnee = points[25 + other];
+    if (visible(farHip) && visible(farKnee) && farKnee.y - farHip.y > length * 0.8) return false;
+    if (sides[1].score) {
+      const opposite = [23, 25, 27].map(i => {
+        const p = points[i + other];
+        return metric === world ? body.worldLandmarks[i + other] : { x: p.x * body.aspect, y: p.y };
+      });
+      if (opposite.every(Boolean)) {
+        const farAngle = jointAngle(...opposite);
+        // In a side lunge the extended knee stays much straighter than the loaded knee.
+        if (Math.max(kneeAngle, farAngle) > 120 && Math.abs(kneeAngle - farAngle) > 35) return false;
+      }
+    }
     return (
       kneeAngle < 132 &&
       hipAngle < 142 &&
