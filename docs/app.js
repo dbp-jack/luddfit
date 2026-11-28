@@ -1,4 +1,5 @@
 import { Game } from "./game.js";
+import { LiveScan } from "./live-scan.js";
 import {
   createDetector,
   identify,
@@ -48,6 +49,17 @@ let wakeLock = null,
 const video = $("video"),
   shot = $("snapshot");
 const context = shot.getContext("2d", { willReadFrequently: true });
+const live = new LiveScan();
+let watch = null;
+let finishing = null;
+
+function describeMode() {
+  $("modeRule").textContent = $("mode").value === "hide"
+    ? "3초 동안 숨으세요. 이후 연속으로 포착된 이름은 라운드가 끝날 때까지 남습니다."
+    : "미션 시간 동안 자세를 잡으세요. 시간이 끝날 때의 자세로 판정합니다.";
+}
+$("mode").onchange = describeMode;
+describeMode();
 
 function element(tag, text, cls) {
   const el = document.createElement(tag);
@@ -134,6 +146,10 @@ $("add").onclick = () => {
   }
 };
 function cleanCamera() {
+  if (watch?.running) {
+    live.stop();
+    watch.running = false;
+  }
   cameraId++;
   if (stream)
     for (const track of stream.getTracks()) {
@@ -182,6 +198,8 @@ function dispose() {
   sessionId++;
   releaseScreen();
   cleanCamera();
+  live.dispose();
+  watch = finishing = null;
   eraseFrame();
   detector?.close();
   detector = null;
@@ -254,6 +272,7 @@ async function openModel() {
       return;
     }
     detector = loaded;
+    if (!manual && $("mode").value === "hide") live.prepare();
     modelState = "ready";
     modelFailure = false;
   } catch {
@@ -335,6 +354,7 @@ function renderPrep() {
   $("judgment").hidden = true;
   $("playControls").hidden = true;
   $("clock").textContent = "";
+  $("liveMarks").hidden = true;
   $("cameraTag").textContent = manual ? "수동 판정" : "카메라 등록";
   $("start").disabled =
     !manual &&
@@ -426,7 +446,75 @@ function annotate(body, label, color) {
   context.fillStyle = "white";
   context.fillText(label, tx + 6, ty - 4);
 }
-function analyze() {
+// Start a fresh evidence window for each hide round. Stopping or resuming a
+// camera clears an unfinished pair of frames, while confirmed names stay in Game.
+function syncWatch() {
+  if (game.mode !== "hide") return;
+  if (watch?.game !== game || watch.round !== game.round) {
+    live.stop();
+    watch = { game, round: game.round, running: false, samples: 0, unknown: false, error: false };
+  }
+  const state = watch;
+  const shouldRun = game.phase === "round" && !game.paused && !manual && camState === "ready" && detector;
+  if (!shouldRun) {
+    if (state.running && (game.phase !== "analyzing" || game.paused)) {
+      live.stop();
+      state.running = false;
+    }
+    return;
+  }
+  if (state.running) return;
+  state.running = true;
+  const active = () => game === state.game && game.round === state.round &&
+    ["round", "analyzing"].includes(game.phase) && !game.paused && !manual && camState === "ready";
+  live.start({
+    video, detector, players: game.players, active,
+    canSample: () => active() && game.phase === "round" && now() < game.deadline,
+    eligible: () => game.eligibleIds,
+    onUpdate({ newIds, samples, error, frameAt, unknownSeen }) {
+      if (!active()) return;
+      state.samples = samples;
+      state.error = Boolean(error);
+      state.unknown ||= Boolean(unknownSeen);
+      for (const id of newIds) game.latch(id, frameAt, state.round);
+      if (game.phase === "round") drawLiveMarks();
+    },
+  }, { preserve: state.samples > 0 });
+}
+function drawLiveMarks() {
+  const panel = $("liveMarks");
+  panel.hidden = game.mode !== "hide" || game.phase !== "round" || manual;
+  if (panel.hidden) return;
+  const names = game.players.filter(p => game.latchedIds.has(p.id)).map(p => p.name);
+  const message = watch?.error ? "인식 지연 · 라운드 종료 후 이름을 확인하세요."
+    : names.length ? "이번 라운드 포착  ·  " + names.join(", ") : "포착된 참가자를 기다리는 중";
+  if (panel.textContent !== message) panel.textContent = message;
+}
+async function finishHideRound() {
+  if (finishing === watch) return;
+  const state = finishing = watch;
+  snapshotReady = grab();
+  try {
+    await live.finish();
+  } catch {
+    state.error = true;
+  }
+  if (watch !== state || game !== state.game || game.phase !== "analyzing" || game.round !== state.round) return;
+  state.running = false;
+  const names = game.players.filter(p => game.latchedIds.has(p.id)).map(p => p.name);
+  const needsHost = manual || state.error || state.samples < 2;
+  if (needsHost) {
+    evidence = "진행자가 이번 라운드의 이름을 확인하고 확정하세요.";
+  } else {
+    evidence = names.length ? "라운드 중 연속 포착 · " + names.join(", ") : "라운드 중 연속 포착된 참가자가 없습니다.";
+    if (state.unknown) evidence += " 이름 미확인 관측이 있습니다. 필요하면 이름을 눌러 수정하세요.";
+  }
+  if (snapshotReady) evidence += " 사진은 종료 시점의 화면입니다.";
+  game.review([], now(), { manual: needsHost });
+  lastReview = "";
+  render();
+}
+function analyzePose() {
   const caught = new Set();
   let requireManual = manual;
   snapshotReady = grab();
@@ -454,7 +542,6 @@ function analyze() {
         seen.add(p.id);
         let tag = p.name;
         if (!eligible) tag += " · 운동 중";
-        else if (game.mode === "hide") caught.add(p.id);
         else {
           const pass = posePass(body, game.mission);
           if (pass === false) {
@@ -564,6 +651,8 @@ function showResults() {
   sessionId++;
   releaseScreen();
   cleanCamera();
+  live.dispose();
+  watch = finishing = null;
   eraseFrame();
   detector?.close();
   detector = null;
@@ -605,12 +694,18 @@ function showResults() {
   openPage("results");
 }
 function renderGame(t) {
-  if (game.phase === "analyzing") analyze();
+  syncWatch();
+  if (game.phase === "analyzing") {
+    if (game.mode === "hide") void finishHideRound();
+    else analyzePose();
+  }
   if (game.phase === "summary") {
     showResults();
     return;
   }
   const phase = game.phase,
+    ready = phase === "ready",
+    analyzing = phase === "analyzing",
     reviewing = phase === "review",
     playing = phase === "round",
     waiting = phase === "waiting",
@@ -629,9 +724,9 @@ function renderGame(t) {
     $("end").hidden = draining;
     $("roundLabel").textContent =
       "ROUND " + game.round + (game.rounds ? " / " + game.rounds : "");
-    $("heading").textContent = playing
+    $("heading").textContent = ready ? "숨을 준비!" : analyzing ? "포착된 이름 확인 중" : playing
       ? game.mode === "hide"
-        ? "카메라 밖으로 숨으세요"
+        ? "숨기 감시 중"
         : poses[game.mission]
       : reviewing
         ? "촬영 결과"
@@ -640,8 +735,10 @@ function renderGame(t) {
           : "마지막 운동 진행 중";
     $("instructions").textContent = game.paused
       ? "게임이 일시 정지되었습니다."
+      : ready ? "카운트다운 동안 숨으세요. 0이 되면 감시를 시작합니다."
+      : analyzing ? "라운드 종료 직전에 촬영된 프레임까지 반영합니다."
       : playing
-        ? "시간이 끝나면 촬영합니다. 운동 타이머가 끝난 사람은 바로 참여할 수 있습니다."
+        ? (game.mode === "hide" ? (manual ? "카메라에 보인 참가자를 기억해 두었다가 판정에서 체크하세요." : "같은 이름을 연속으로 확인하면 화면 밖으로 나가도 체크가 유지됩니다.") : "시간이 끝나면 자세를 촬영합니다.")
         : reviewing
           ? "체크한 이름에 운동을 배정합니다. 이름을 누르면 자동 확정이 멈춥니다."
           : waiting
@@ -655,7 +752,7 @@ function renderGame(t) {
           ? "게임 마무리"
           : "게임 진행";
     $("judgment").hidden = !reviewing;
-    $("playControls").hidden = draining;
+    $("playControls").hidden = draining || analyzing;
     $("pause").textContent = game.paused ? "게임 재개" : "일시 정지";
     $("capture").hidden = !playing || game.paused;
     $("cameraTag").textContent = reviewing
@@ -666,10 +763,11 @@ function renderGame(t) {
         ? "운동 타이머"
         : manual
           ? "수동 판정"
-          : "카메라";
+          : ready ? "준비 시간" : playing && game.mode === "hide" ? "실시간 감시" : "카메라";
   }
   const remaining = game.deadline === null ? "" : left(game.deadline, t);
-  $("clock").textContent = playing || waiting || draining ? remaining : "";
+  $("clock").textContent = ready || playing || waiting || draining ? remaining : "";
+  drawLiveMarks();
   if (reviewing) {
     drawReview();
     $("hold").hidden = game.manual || game.paused;

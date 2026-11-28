@@ -40,6 +40,7 @@
               <option value="hide">숨기 · 화면에 보이면 벌칙</option>
               <option value="pose">자세 미션 · 자세를 못 잡으면 벌칙</option>
             </select>
+            <p class="muted" id="modeRule"></p>
             <div class="options">
               <div>
                 <label for="roundSeconds">미션 시간</label
@@ -94,6 +95,7 @@
               ><button class="text-btn" id="manual">수동 판정 사용</button>
             </div>
             <p id="status" class="status" role="status"></p>
+            <p id="liveMarks" class="live-marks" role="status" hidden></p>
             <div id="judgment" class="panel" hidden>
               <div class="panel-heading">
                 <h2>벌칙 받을 사람</h2>

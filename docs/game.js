@@ -1,4 +1,5 @@
 const MISSIONS = ["arms", "squat", "plank"];
+const HIDE_READY_MS = 3000;
 
 const EXERCISES = [
   {
@@ -80,7 +81,7 @@ export class Game {
     ) {
       throw new Error("라운드와 벌칙의 시간 설정을 확인해 주세요.");
     }
-    this.mode = mode;
+    this.mode = mode.toLowerCase();
     this.players = players.map((player) => ({
       ...player,
       caughtCount: 0,
@@ -96,6 +97,9 @@ export class Game {
     this.deadline = null;
     this.eligibleIds = new Set();
     this.caughtIds = new Set();
+    this.latchedIds = new Set();
+    this.watchStartedAt = null;
+    this.watchEndedAt = null;
     this.paused = false;
     this.manual = false;
     this.remainingOnPause = null;
@@ -106,19 +110,47 @@ export class Game {
   }
 
   beginRound(now) {
-    this.phase = "round";
+    this.phase = this.mode === "hide" ? "ready" : "round";
     this.round++;
     this.mission = chooseExcept(MISSIONS, this.mission);
-    this.refreshEligible();
+    this.refreshEligible(now);
     this.caughtIds.clear();
+    this.latchedIds.clear();
+    this.watchStartedAt = this.phase === "round" ? now : null;
+    this.watchEndedAt = null;
     this.manual = false;
-    this.deadline = now + this.roundSeconds * 1000;
+    const duration =
+      this.phase === "ready" ? HIDE_READY_MS : this.roundSeconds * 1000;
+    this.deadline = now + duration;
   }
 
-  refreshEligible() {
+  refreshEligible(at) {
     this.eligibleIds = new Set(
-      this.players.filter((p) => !p.penalty).map((p) => p.id),
+      this.players
+        .filter((p) => !p.history.length || p.history.at(-1).endsAt <= at)
+        .map((p) => p.id),
     );
+  }
+
+  latch(id, frameAt, round = this.round) {
+    const cutoff = this.phase === "round" ? this.deadline : this.watchEndedAt;
+    if (
+      this.mode !== "hide" ||
+      (this.phase !== "round" && this.phase !== "analyzing") ||
+      this.paused ||
+      round !== this.round ||
+      !Number.isFinite(frameAt) ||
+      frameAt < this.watchStartedAt ||
+      frameAt >= cutoff ||
+      !this.eligibleIds.has(id) ||
+      this.latchedIds.has(id)
+    )
+      return false;
+    // 늦게 도착한 추론 결과는 실제 프레임 시점의 벌칙 만료 여부로 판단한다.
+    const lastPenalty = this.players.find((p) => p.id === id).history.at(-1);
+    if (lastPenalty && frameAt < lastPenalty.endsAt) return false;
+    this.latchedIds.add(id);
+    return true;
   }
 
   releaseFinishedPenalties(now) {
@@ -135,12 +167,18 @@ export class Game {
 
   tick(now) {
     this.releaseFinishedPenalties(now);
-    if (this.phase === "round") this.refreshEligible();
+    if (this.phase === "round" || this.phase === "ready")
+      this.refreshEligible(now);
     if (this.paused || this.deadline === null || now < this.deadline)
       return this.phase;
 
     // 한 번의 화면 갱신으로 지나간 여러 라운드를 소급 판정하지 않는다.
     switch (this.phase) {
+      case "ready":
+        this.phase = "round";
+        this.watchStartedAt = now;
+        this.deadline = now + this.roundSeconds * 1000;
+        break;
       case "round":
         this.capture(now);
         break;
@@ -161,7 +199,8 @@ export class Game {
     if (this.phase !== "round" || this.paused) return;
     this.releaseFinishedPenalties(now);
     // 추론이나 수동 검토 중에 벌칙이 끝나더라도 촬영 당시 명단을 유지한다.
-    this.refreshEligible();
+    this.watchEndedAt = Math.min(now, this.deadline);
+    this.refreshEligible(this.watchEndedAt);
     this.phase = "analyzing";
     this.deadline = null;
   }
@@ -169,7 +208,7 @@ export class Game {
   review(caughtIds, now, { manual = false } = {}) {
     if (this.phase !== "analyzing") return;
     this.caughtIds = new Set(
-      [...caughtIds].filter((id) => this.eligibleIds.has(id)),
+      [...this.latchedIds, ...caughtIds].filter((id) => this.eligibleIds.has(id)),
     );
     this.phase = "review";
     this.manual = manual;
@@ -211,6 +250,7 @@ export class Game {
     }
     this.roundsPlayed = this.round;
     this.caughtIds.clear();
+    this.latchedIds.clear();
     if (this.rounds > 0 && this.round >= this.rounds) {
       this.finish(now);
     } else if (this.players.every((player) => player.penalty)) {
@@ -225,6 +265,7 @@ export class Game {
   finish(now) {
     this.releaseFinishedPenalties(now);
     this.caughtIds.clear();
+    this.latchedIds.clear();
     this.eligibleIds.clear();
     this.paused = false;
     this.manual = false;
@@ -239,11 +280,12 @@ export class Game {
   pause(now) {
     if (
       this.paused ||
-      !["round", "analyzing", "review", "waiting"].includes(this.phase)
+      !["ready", "round", "analyzing", "review", "waiting"].includes(this.phase)
     )
       return;
+    if (this.phase === "round" && now >= this.deadline) this.capture(now);
     this.paused = true;
-    if (this.phase === "round" || this.phase === "review") {
+    if (["ready", "round", "review"].includes(this.phase)) {
       this.remainingOnPause =
         this.deadline === null ? null : Math.max(0, this.deadline - now);
       this.deadline = null;
@@ -255,6 +297,8 @@ export class Game {
     this.paused = false;
     if (this.remainingOnPause !== null)
       this.deadline = now + this.remainingOnPause;
+    if (this.phase === "round" || this.phase === "analyzing")
+      this.watchStartedAt = now;
     this.remainingOnPause = null;
     this.tick(now);
   }

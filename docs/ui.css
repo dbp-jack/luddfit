@@ -364,3 +364,11 @@ label {
     padding-inline: 10px;
   }
 }
+.live-marks {
+  padding: 9px 14px;
+  margin: 8px 0;
+  border-left: 4px solid var(--red);
+  background: white;
+  color: var(--ink);
+  font-weight: 700;
+}

@@ -278,7 +278,9 @@ export async function createDetector() {
     numPoses: 8,
     outputSegmentationMasks: false,
   });
-  const crop = document.createElement("canvas");
+  const crop = typeof document === "undefined"
+    ? new OffscreenCanvas(1, 1)
+    : document.createElement("canvas");
   const cropContext = crop.getContext("2d");
   return {
     scan(canvas) {
